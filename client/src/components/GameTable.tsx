@@ -250,12 +250,12 @@ export function GameTable({
         </div>
       </header>
 
-      {/* Event Toasts (top-right so top player badge stays unobstructed) */}
-      <div className="pointer-events-none fixed top-14 sm:top-16 right-2 sm:right-3 z-40 flex flex-col items-end gap-1.5 w-full max-w-[240px] sm:max-w-xs">
+      {/* Event Toasts (compact top-right so top player badge stays unobstructed on mobile) */}
+      <div className="pointer-events-none fixed top-[52px] sm:top-16 right-1.5 sm:right-3 z-40 flex flex-col items-end gap-1 max-w-[180px] sm:max-w-xs">
         {toasts.map((ev) => (
           <div
             key={ev.id}
-            className={`animate-toast-in px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold shadow-xl backdrop-blur-md border ${
+            className={`animate-toast-in px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[10px] sm:text-xs font-bold shadow-xl backdrop-blur-md border ${
               ev.type === 'penalty'
                 ? 'bg-rose-950/90 border-rose-400/60 text-rose-100'
                 : ev.type === 'open' || ev.type === 'swap' || ev.type === 'finish'

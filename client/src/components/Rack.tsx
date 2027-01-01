@@ -59,6 +59,110 @@ function extractRackGroups(slots: (Tile | null)[]): Tile[][] {
   return groups;
 }
 
+/**
+ * Determines which tile(s) move when grabbing slot `idx`:
+ * If `idx` is the rightmost tile of a valid pair or run/group, returns the WHOLE group;
+ * otherwise returns just the single tile so players can still split/edit groups easily.
+ */
+function getDraggableGroup(
+  slots: (Tile | null)[],
+  idx: number,
+  okeyDef: OkeyDef | null
+): { indices: number[]; tiles: Tile[] } {
+  const tile = slots[idx];
+  if (!tile) return { indices: [], tiles: [] };
+
+  const col = idx % 14;
+  const isRightmost = col === 13 || slots[idx + 1] === null;
+
+  if (isRightmost && okeyDef) {
+    const indices: number[] = [];
+    const tiles: Tile[] = [];
+    const rowStart = Math.floor(idx / 14) * 14;
+    let c = idx;
+    while (c >= rowStart && slots[c] !== null) {
+      indices.unshift(c);
+      tiles.unshift(slots[c]!);
+      c--;
+    }
+
+    if (tiles.length === 2 && validatePair(tiles, okeyDef).valid) {
+      return { indices, tiles };
+    }
+    if (tiles.length >= 3 && validateRunOrGroup(tiles, okeyDef).valid) {
+      return { indices, tiles };
+    }
+  }
+
+  return { indices: [idx], tiles: [tile] };
+}
+
+/**
+ * Maps a drop target slot `targetIdx` (anchored at the rightmost tile) to a valid
+ * contiguous range of `groupLen` slots on the same row.
+ */
+function computeGroupDropRange(targetIdx: number, groupLen: number): number[] {
+  const row = Math.floor(targetIdx / 14);
+  const col = targetIdx % 14;
+  const startCol = Math.max(0, Math.min(14 - groupLen, col - (groupLen - 1)));
+  const range: number[] = [];
+  for (let i = 0; i < groupLen; i++) {
+    range.push(row * 14 + startCol + i);
+  }
+  return range;
+}
+
+/**
+ * Moves a contiguous group of tiles from `fromIndices` to `toIndices` losslessly.
+ * Any existing tiles displaced by the group are placed into the vacated source slots
+ * first, or remaining empty slots if overlapping.
+ */
+function applyMoveGroup(
+  prev: (Tile | null)[],
+  fromIndices: number[],
+  toIndices: number[]
+): (Tile | null)[] {
+  const next = [...prev];
+  const fromSet = new Set(fromIndices);
+  const toSet = new Set(toIndices);
+
+  const movingTiles = fromIndices.map((i) => next[i]);
+  // Collect tiles that currently sit in destination slots outside the moving group itself
+  const displaced: Tile[] = [];
+  for (const ti of toIndices) {
+    if (!fromSet.has(ti) && next[ti] !== null) {
+      displaced.push(next[ti]!);
+    }
+  }
+
+  // Clear source slots
+  for (const fi of fromIndices) {
+    next[fi] = null;
+  }
+  // Place moving group into destination slots
+  for (let i = 0; i < toIndices.length; i++) {
+    next[toIndices[i]] = movingTiles[i];
+  }
+
+  // Refill vacated source slots (those not covered by destination) with displaced tiles
+  const freeSourceSlots = fromIndices.filter((fi) => !toSet.has(fi));
+  let dIdx = 0;
+  for (const slot of freeSourceSlots) {
+    if (dIdx >= displaced.length) break;
+    next[slot] = displaced[dIdx++];
+  }
+  // Fallback: place any remaining displaced tiles into nearest empty slots (guaranteed lossless)
+  if (dIdx < displaced.length) {
+    for (let i = 0; i < SLOT_COUNT && dIdx < displaced.length; i++) {
+      if (next[i] === null) {
+        next[i] = displaced[dIdx++];
+      }
+    }
+  }
+
+  return next;
+}
+
 export function Rack({
   hand,
   okeyDef,
@@ -83,16 +187,19 @@ export function Rack({
 }: RackProps) {
   const [slots, setSlots] = useState<(Tile | null)[]>(() => Array(SLOT_COUNT).fill(null));
   const [dragState, setDragState] = useState<{
-    tile: Tile;
-    fromIdx: number;
+    indices: number[];
+    tiles: Tile[];
+    grabbedTile: Tile;
     x: number;
     y: number;
-    overIdx: number | null;
+    overIndices: number[];
     overDiscard: boolean;
   } | null>(null);
 
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
+  const okeyDefRef = useRef(okeyDef);
+  okeyDefRef.current = okeyDef;
   const selectedRef = useRef(selectedTileId);
   selectedRef.current = selectedTileId;
   const lastTapRef = useRef<{ tileId: string; time: number } | null>(null);
@@ -100,7 +207,9 @@ export function Rack({
   const activePointerRef = useRef<{
     pointerId: number;
     fromIdx: number;
-    tile: Tile;
+    indices: number[];
+    tiles: Tile[];
+    grabbedTile: Tile;
     startX: number;
     startY: number;
     dragging: boolean;
@@ -166,7 +275,18 @@ export function Rack({
     soundFX.tileClick();
   };
 
-  // Unified pointer-based drag & drop (works identically on iOS, Android, and desktop!)
+  const moveGroup = (fromIndices: number[], toIndices: number[]) => {
+    if (
+      fromIndices.length === toIndices.length &&
+      fromIndices.every((v, i) => v === toIndices[i])
+    ) {
+      return;
+    }
+    setSlots((prev) => applyMoveGroup(prev, fromIndices, toIndices));
+    soundFX.tileClick();
+  };
+
+  // Unified pointer-based drag & drop (single tile OR whole pair/run group when grabbing rightmost tile!)
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const ap = activePointerRef.current;
@@ -181,16 +301,23 @@ export function Rack({
       const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
       const discardEl = el?.closest('[data-discard-zone="true"]') as HTMLElement | null;
 
-      const overIdx = slotEl ? Number(slotEl.dataset.rackSlot) : null;
+      const rawOverIdx = slotEl ? Number(slotEl.dataset.rackSlot) : null;
       const overDiscard = Boolean(discardEl && canPlayPhaseRef.current);
+      const overIndices =
+        !overDiscard && rawOverIdx !== null && !Number.isNaN(rawOverIdx)
+          ? ap.indices.length > 1
+            ? computeGroupDropRange(rawOverIdx, ap.indices.length)
+            : [rawOverIdx]
+          : [];
 
       onDiscardHoverChange?.(overDiscard);
       setDragState({
-        tile: ap.tile,
-        fromIdx: ap.fromIdx,
+        indices: ap.indices,
+        tiles: ap.tiles,
+        grabbedTile: ap.grabbedTile,
         x: e.clientX,
         y: e.clientY,
-        overIdx: Number.isNaN(overIdx as number) ? null : overIdx,
+        overIndices,
         overDiscard,
       });
     };
@@ -207,11 +334,17 @@ export function Rack({
         const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
 
         if (discardEl && canPlayPhaseRef.current) {
-          safeDiscardRef.current(ap.tile.id);
+          // Dropping onto the discard zone discards just the single grabbed tile
+          safeDiscardRef.current(ap.grabbedTile.id);
         } else if (slotEl) {
-          const toIdx = Number(slotEl.dataset.rackSlot);
-          if (!Number.isNaN(toIdx) && toIdx !== ap.fromIdx) {
-            moveTile(ap.fromIdx, toIdx);
+          const rawTarget = Number(slotEl.dataset.rackSlot);
+          if (!Number.isNaN(rawTarget)) {
+            if (ap.indices.length > 1) {
+              const targetRange = computeGroupDropRange(rawTarget, ap.indices.length);
+              moveGroup(ap.indices, targetRange);
+            } else if (rawTarget !== ap.fromIdx) {
+              moveTile(ap.fromIdx, rawTarget);
+            }
           }
         }
         setDragState(null);
@@ -219,15 +352,15 @@ export function Rack({
         // Quick tap / click (no drag)
         const now = Date.now();
         const prevTap = lastTapRef.current;
-        if (prevTap && prevTap.tileId === ap.tile.id && now - prevTap.time < 340 && canPlayPhaseRef.current) {
+        if (prevTap && prevTap.tileId === ap.grabbedTile.id && now - prevTap.time < 340 && canPlayPhaseRef.current) {
           lastTapRef.current = null;
-          safeDiscardRef.current(ap.tile.id);
+          safeDiscardRef.current(ap.grabbedTile.id);
         } else {
-          lastTapRef.current = { tileId: ap.tile.id, time: now };
-          if (selectedRef.current === ap.tile.id) {
+          lastTapRef.current = { tileId: ap.grabbedTile.id, time: now };
+          if (selectedRef.current === ap.grabbedTile.id) {
             onSelectTile(null);
           } else {
-            onSelectTile(ap.tile.id);
+            onSelectTile(ap.grabbedTile.id);
             soundFX.tileClick();
           }
         }
@@ -247,7 +380,6 @@ export function Rack({
   const handleSlotPointerDown = (idx: number, e: React.PointerEvent) => {
     const tile = slots[idx];
     if (!tile) {
-      // Tapping an empty slot moves the currently selected tile there
       if (selectedTileId) {
         const fromIdx = slots.findIndex((t) => t?.id === selectedTileId);
         if (fromIdx !== -1) {
@@ -258,10 +390,13 @@ export function Rack({
       return;
     }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const grp = getDraggableGroup(slotsRef.current, idx, okeyDefRef.current);
     activePointerRef.current = {
       pointerId: e.pointerId,
       fromIdx: idx,
-      tile,
+      indices: grp.indices,
+      tiles: grp.tiles,
+      grabbedTile: tile,
       startX: e.clientX,
       startY: e.clientY,
       dragging: false,
@@ -303,6 +438,32 @@ export function Rack({
       totalHandPoints,
     };
   }, [slots, okeyDef, hand]);
+
+  // Precompute rightmost-handle indices of valid groups for a subtle visual cue
+  const groupHandleIndices = useMemo(() => {
+    const handles = new Set<number>();
+    if (!okeyDef) return handles;
+    for (let row = 0; row < 2; row++) {
+      let start = -1;
+      for (let col = 0; col <= 14; col++) {
+        const t = col < 14 ? slots[row * 14 + col] : null;
+        if (t && start === -1) start = col;
+        if (!t && start !== -1) {
+          const end = col - 1;
+          const len = end - start + 1;
+          const seg = slots.slice(row * 14 + start, row * 14 + end + 1) as Tile[];
+          if (
+            (len === 2 && validatePair(seg, okeyDef).valid) ||
+            (len >= 3 && validateRunOrGroup(seg, okeyDef).valid)
+          ) {
+            handles.add(row * 14 + end);
+          }
+          start = -1;
+        }
+      }
+    }
+    return handles;
+  }, [slots, okeyDef]);
 
   const selectedGroup = useMemo(() => {
     if (!selectedTileId || !okeyDef) return null;
@@ -363,11 +524,19 @@ export function Rack({
     analysis.pairCount > 0 &&
     hand.length - analysis.pairCount * 2 === 1;
 
+  const draggingIndexSet = useMemo(
+    () => new Set(dragState ? dragState.indices : []),
+    [dragState]
+  );
+  const overIndexSet = useMemo(
+    () => new Set(dragState ? dragState.overIndices : []),
+    [dragState]
+  );
+
   return (
     <div className="w-full max-w-[820px] mx-auto px-1.5 sm:px-2 pb-1.5 sm:pb-2 select-none">
       {/* Action Bar above rack */}
       <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-1.5 mb-1.5">
-        {/* Left: Sort & Live score */}
         <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             type="button"
@@ -411,7 +580,6 @@ export function Rack({
           )}
         </div>
 
-        {/* Right: Contextual Turn Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5">
           {canUndo && isMyTurn && (
             <button
@@ -536,8 +704,9 @@ export function Rack({
                 const tile = slots[idx];
                 const isSelected = Boolean(tile && tile.id === selectedTileId);
                 const isReq = Boolean(tile && tile.id === tookDiscardTileId);
-                const isDraggingThis = Boolean(dragState && dragState.fromIdx === idx);
-                const isDragOver = Boolean(dragState && dragState.overIdx === idx && dragState.fromIdx !== idx);
+                const isDraggingThis = draggingIndexSet.has(idx);
+                const isDragOver = overIndexSet.has(idx) && !draggingIndexSet.has(idx);
+                const isGroupHandle = Boolean(tile && groupHandleIndices.has(idx));
 
                 return (
                   <div
@@ -545,13 +714,13 @@ export function Rack({
                     data-rack-slot={idx}
                     onPointerDown={(e) => handleSlotPointerDown(idx, e)}
                     style={{ touchAction: 'none' }}
-                    className={`aspect-[2/3] min-h-[38px] sm:min-h-[54px] flex items-center justify-center rounded-[4px] sm:rounded-md transition ${
+                    className={`relative aspect-[2/3] min-h-[38px] sm:min-h-[54px] flex items-center justify-center rounded-[4px] sm:rounded-md transition ${
                       isDragOver ? 'bg-amber-400/35 ring-1 ring-amber-300' : ''
                     } ${!tile && selectedTileId ? 'cursor-pointer hover:bg-white/10' : ''}`}
                   >
                     {tile ? (
                       <div
-                        className={`w-full h-full flex items-center justify-center ${
+                        className={`relative w-full h-full flex items-center justify-center ${
                           isDraggingThis ? 'opacity-25 scale-90' : ''
                         }`}
                       >
@@ -563,6 +732,12 @@ export function Rack({
                           highlight={isReq ? 'required' : 'none'}
                           className="pointer-events-none"
                         />
+                        {isGroupHandle && !isDraggingThis && (
+                          <span
+                            className="pointer-events-none absolute -right-[1px] top-1/2 -translate-y-1/2 w-[3px] h-3.5 sm:h-5 rounded-full bg-emerald-400/80 shadow"
+                            aria-hidden="true"
+                          />
+                        )}
                       </div>
                     ) : (
                       <div className="w-full h-full rounded-[4px]" />
@@ -577,24 +752,39 @@ export function Rack({
 
       {/* Subtle hint */}
       <div className="mt-1 flex items-center justify-between text-[9px] sm:text-[10px] text-emerald-100/60 px-1">
-        <span>Sürükle-bırak diz • Çift dokun / sağa sürükle: taş at</span>
+        <span>Perin en sağından tut: tüm grup birlikte taşınır</span>
         <span className="shrink-0 ml-2">{hand.length} taş</span>
       </div>
 
-      {/* Floating dragged tile ghost (works seamlessly on mobile touch + desktop mouse) */}
+      {/* Floating dragged tile(s) ghost — shows full group side-by-side when dragging from rightmost tile! */}
       {dragState &&
         createPortal(
-          <div
-            className="pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-1/2 scale-110 drop-shadow-2xl"
-            style={{ left: dragState.x, top: dragState.y }}
-          >
-            <TileView
-              tile={dragState.tile}
-              okeyDef={okeyDef}
-              size="md"
-              highlight={dragState.overDiscard ? 'required' : 'none'}
-            />
-          </div>,
+          dragState.overDiscard || dragState.tiles.length === 1 ? (
+            <div
+              className="pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-1/2 scale-110 drop-shadow-2xl"
+              style={{ left: dragState.x, top: dragState.y }}
+            >
+              <TileView
+                tile={dragState.grabbedTile}
+                okeyDef={okeyDef}
+                size="md"
+                highlight={dragState.overDiscard ? 'required' : 'none'}
+              />
+            </div>
+          ) : (
+            <div
+              className="pointer-events-none fixed z-[9999] flex items-center gap-0.5 p-1 rounded-xl bg-emerald-950/60 ring-2 ring-amber-400/90 shadow-2xl backdrop-blur-sm"
+              style={{
+                left: dragState.x,
+                top: dragState.y,
+                transform: 'translate(-85%, -50%) scale(1.02)',
+              }}
+            >
+              {dragState.tiles.map((t) => (
+                <TileView key={t.id} tile={t} okeyDef={okeyDef} size="sm" />
+              ))}
+            </div>
+          ),
           document.body
         )}
     </div>
