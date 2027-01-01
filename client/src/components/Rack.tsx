@@ -38,6 +38,9 @@ interface RackProps {
   onDiscard: (tileId: string) => void;
   onUndo: () => void;
   onDiscardHoverChange?: (hovering: boolean) => void;
+  onDragTileChange?: (tile: Tile | null) => void;
+  onHoverMeldChange?: (meldId: string | null) => void;
+  onDropOnMeld?: (meldId: string, action: 'isleme' | 'swap', tileId: string) => void;
   preferredDropSlotRef?: React.MutableRefObject<number | null>;
   drawDragOverRack?: boolean;
   drawDragOverSlot?: number | null;
@@ -187,6 +190,9 @@ export function Rack({
   onDiscard,
   onUndo,
   onDiscardHoverChange,
+  onDragTileChange,
+  onHoverMeldChange,
+  onDropOnMeld,
   preferredDropSlotRef,
   drawDragOverRack = false,
   drawDragOverSlot = null,
@@ -202,6 +208,7 @@ export function Rack({
     y: number;
     overIndices: number[];
     overDiscard: boolean;
+    overMeldAction: 'none' | 'isleme' | 'swap';
   } | null>(null);
 
   const slotsRef = useRef(slots);
@@ -338,7 +345,14 @@ export function Rack({
     soundFX.tileClick();
   };
 
-  // Unified pointer-based drag & drop (single tile OR whole pair/run group when grabbing rightmost tile!)
+  const onDragTileChangeRef = useRef(onDragTileChange);
+  onDragTileChangeRef.current = onDragTileChange;
+  const onHoverMeldChangeRef = useRef(onHoverMeldChange);
+  onHoverMeldChangeRef.current = onHoverMeldChange;
+  const onDropOnMeldRef = useRef(onDropOnMeld);
+  onDropOnMeldRef.current = onDropOnMeld;
+
+  // Unified pointer-based drag & drop (single tile, whole group, discard, OR drag-to-meld işleme/swap!)
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const ap = activePointerRef.current;
@@ -347,22 +361,34 @@ export function Rack({
       const dx = e.clientX - ap.startX;
       const dy = e.clientY - ap.startY;
       if (!ap.dragging && Math.hypot(dx, dy) < 8) return;
-      ap.dragging = true;
+      if (!ap.dragging) {
+        ap.dragging = true;
+        onDragTileChangeRef.current?.(ap.grabbedTile);
+      }
 
       const el = document.elementFromPoint(e.clientX, e.clientY);
       const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
       const discardEl = el?.closest('[data-discard-zone="true"]') as HTMLElement | null;
+      const meldEl = el?.closest('[data-table-meld-id]') as HTMLElement | null;
+
+      const meldActionAttr = meldEl?.dataset.tableMeldAction as 'none' | 'isleme' | 'swap' | undefined;
+      const overMeldId =
+        meldEl && (meldActionAttr === 'isleme' || meldActionAttr === 'swap')
+          ? meldEl.dataset.tableMeldId ?? null
+          : null;
+      const overMeldAction: 'none' | 'isleme' | 'swap' = overMeldId && meldActionAttr ? meldActionAttr : 'none';
 
       const rawOverIdx = slotEl ? Number(slotEl.dataset.rackSlot) : null;
       const overDiscard = Boolean(discardEl && canPlayPhaseRef.current);
       const overIndices =
-        !overDiscard && rawOverIdx !== null && !Number.isNaN(rawOverIdx)
+        !overDiscard && !overMeldId && rawOverIdx !== null && !Number.isNaN(rawOverIdx)
           ? ap.indices.length > 1
             ? computeGroupDropRange(rawOverIdx, ap.indices.length)
             : [rawOverIdx]
           : [];
 
       onDiscardHoverChange?.(overDiscard);
+      onHoverMeldChangeRef.current?.(overMeldId);
       setDragState({
         indices: ap.indices,
         tiles: ap.tiles,
@@ -371,6 +397,7 @@ export function Rack({
         y: e.clientY,
         overIndices,
         overDiscard,
+        overMeldAction,
       });
     };
 
@@ -379,13 +406,20 @@ export function Rack({
       if (!ap || e.pointerId !== ap.pointerId) return;
       activePointerRef.current = null;
       onDiscardHoverChange?.(false);
+      onHoverMeldChangeRef.current?.(null);
+      onDragTileChangeRef.current?.(null);
 
       if (ap.dragging) {
         const el = document.elementFromPoint(e.clientX, e.clientY);
+        const meldEl = el?.closest('[data-table-meld-id]') as HTMLElement | null;
+        const meldActionAttr = meldEl?.dataset.tableMeldAction;
         const discardEl = el?.closest('[data-discard-zone="true"]') as HTMLElement | null;
         const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
 
-        if (discardEl && canPlayPhaseRef.current) {
+        if (meldEl && (meldActionAttr === 'isleme' || meldActionAttr === 'swap') && meldEl.dataset.tableMeldId) {
+          onDropOnMeldRef.current?.(meldEl.dataset.tableMeldId, meldActionAttr, ap.grabbedTile.id);
+          onSelectTile(null);
+        } else if (discardEl && canPlayPhaseRef.current) {
           // Dropping onto the discard zone discards just the single grabbed tile
           safeDiscardRef.current(ap.grabbedTile.id);
         } else if (slotEl) {
@@ -824,7 +858,7 @@ export function Rack({
       {/* Floating dragged tile(s) ghost — shows full group side-by-side when dragging from rightmost tile! */}
       {dragState &&
         createPortal(
-          dragState.overDiscard || dragState.tiles.length === 1 ? (
+          dragState.overDiscard || dragState.overMeldAction !== 'none' || dragState.tiles.length === 1 ? (
             <div
               className="pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-1/2 scale-110 drop-shadow-2xl"
               style={{ left: dragState.x, top: dragState.y }}
@@ -833,7 +867,9 @@ export function Rack({
                 tile={dragState.grabbedTile}
                 okeyDef={okeyDef}
                 size="md"
-                highlight={dragState.overDiscard ? 'required' : 'none'}
+                highlight={
+                  dragState.overDiscard || dragState.overMeldAction !== 'none' ? 'required' : 'none'
+                }
               />
             </div>
           ) : (

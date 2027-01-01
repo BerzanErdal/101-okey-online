@@ -70,6 +70,8 @@ export function GameTable({
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [discardDragOver, setDiscardDragOver] = useState(false);
+  const [draggedRackTile, setDraggedRackTile] = useState<TileType | null>(null);
+  const [hoveredMeldId, setHoveredMeldId] = useState<string | null>(null);
 
   // Drag-to-draw & fly-in animation state
   const preferredDropSlotRef = useRef<number | null>(null);
@@ -523,6 +525,8 @@ export function GameTable({
                 playerNames={playerNames}
                 mySeat={mySeat}
                 selectedTile={selectedTile}
+                draggedTile={draggedRackTile}
+                hoveredMeldId={hoveredMeldId}
                 canInteract={isMyTurn && gameState.turnPhase === 'play'}
                 myOpenType={me.openType}
                 onIsleme={(meldId, tileId) => {
@@ -646,6 +650,13 @@ export function GameTable({
           onDiscard={onDiscard}
           onUndo={onUndo}
           onDiscardHoverChange={setDiscardDragOver}
+          onDragTileChange={setDraggedRackTile}
+          onHoverMeldChange={setHoveredMeldId}
+          onDropOnMeld={(meldId, action, tileId) => {
+            if (action === 'swap') onSwapOkey(meldId, tileId);
+            else onIsleme(meldId, tileId);
+            setSelectedTileId(null);
+          }}
           preferredDropSlotRef={preferredDropSlotRef}
           drawDragOverRack={Boolean(drawDrag?.overRack)}
           drawDragOverSlot={drawDrag?.overSlot ?? null}

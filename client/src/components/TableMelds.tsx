@@ -9,6 +9,8 @@ interface TableMeldsProps {
   playerNames: Record<number, string>;
   mySeat: number;
   selectedTile: Tile | null;
+  draggedTile?: Tile | null;
+  hoveredMeldId?: string | null;
   canInteract: boolean;
   myOpenType: OpenType;
   onIsleme: (meldId: string, tileId: string) => void;
@@ -20,23 +22,26 @@ export function TableMelds({
   okeyDef,
   playerNames,
   selectedTile,
+  draggedTile = null,
+  hoveredMeldId = null,
   canInteract,
   myOpenType,
   onIsleme,
   onSwapOkey,
 }: TableMeldsProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const activeTile = draggedTile ?? selectedTile;
 
   const runGroupMelds = useMemo(() => melds.filter((m) => m.type !== 'pair'), [melds]);
   const pairMelds = useMemo(() => melds.filter((m) => m.type === 'pair'), [melds]);
 
   const checkTarget = (meld: Meld): 'none' | 'isleme' | 'swap' => {
-    if (!canInteract || myOpenType === 'none' || !selectedTile || !okeyDef) return 'none';
+    if (!canInteract || myOpenType === 'none' || !activeTile || !okeyDef) return 'none';
     if (meld.type === 'pair') return 'none';
 
     // Check swap okey first (takes priority visually so user can claim okey!)
-    if (!isOkeyTile(selectedTile, okeyDef) && meld.assignments.some((a) => a.isOkeyWildcard)) {
-      const eff = getEffectiveTile(selectedTile, okeyDef);
+    if (!isOkeyTile(activeTile, okeyDef) && meld.assignments.some((a) => a.isOkeyWildcard)) {
+      const eff = getEffectiveTile(activeTile, okeyDef);
       if (meld.type === 'run') {
         const match = meld.assignments.some((a) => a.isOkeyWildcard && a.color === eff.color && a.number === eff.number);
         if (match) return 'swap';
@@ -47,7 +52,7 @@ export function TableMelds({
       }
     }
 
-    const res = validateRunOrGroup([...meld.tiles, selectedTile], okeyDef);
+    const res = validateRunOrGroup([...meld.tiles, activeTile], okeyDef);
     if (res.valid) return 'isleme';
     return 'none';
   };
@@ -76,9 +81,12 @@ export function TableMelds({
         <div className="flex flex-wrap gap-2 items-start justify-center content-start">
           {runGroupMelds.map((meld) => {
             const target = checkTarget(meld);
+            const isDropHover = hoveredMeldId === meld.id && target !== 'none';
             return (
               <div
                 key={meld.id}
+                data-table-meld-id={meld.id}
+                data-table-meld-action={target}
                 onMouseEnter={() => setHoveredId(meld.id)}
                 onMouseLeave={() => setHoveredId(null)}
                 onClick={() => handleClick(meld, target)}
@@ -89,6 +97,7 @@ export function TableMelds({
                     : target === 'isleme'
                       ? 'meld-target-glow border-emerald-400 bg-emerald-500/15 cursor-pointer'
                       : 'border-white/10',
+                  isDropHover ? 'scale-105 ring-2 ring-white z-20' : '',
                 ].join(' ')}
                 title={
                   target === 'swap'
