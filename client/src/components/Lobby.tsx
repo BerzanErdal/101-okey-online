@@ -106,9 +106,11 @@ export function Lobby({
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-black/30 border border-white/10 rounded-2xl px-5 py-3.5 backdrop-blur-md">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center font-display font-black text-stone-950 shadow-lg text-sm">
-                101
-              </div>
+              <img
+                src="/icon-192.png"
+                alt="101 Okey"
+                className="w-10 h-10 rounded-xl shadow-lg object-cover ring-1 ring-amber-400/40 shrink-0"
+              />
               <div>
                 <h1 className="font-display text-lg font-extrabold tracking-tight text-white">
                   Oda: <span className="text-amber-300 tracking-widest">{gameState.roomCode}</span>
@@ -325,8 +327,15 @@ export function Lobby({
     <div className="min-h-screen felt-table felt-pattern flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-lg space-y-6">
         {/* Hero */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-semibold mb-1">
+        <div className="text-center space-y-2.5">
+          <div className="flex justify-center">
+            <img
+              src="/icon-192.png"
+              alt="101 Okey Masası"
+              className="w-20 h-20 rounded-2xl shadow-2xl ring-2 ring-amber-400/45 object-cover"
+            />
+          </div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             {connected ? 'Sunucuya Bağlı • Sesli Sohbet Destekli' : 'Bağlanılıyor...'}
           </div>

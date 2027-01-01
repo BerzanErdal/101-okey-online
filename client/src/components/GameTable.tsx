@@ -126,9 +126,11 @@ export function GameTable({
       {/* Top Bar */}
       <header className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-black/35 border-b border-white/10 backdrop-blur-md z-30">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center font-display font-black text-stone-950 text-xs shadow shrink-0">
-            101
-          </div>
+          <img
+            src="/icon-192.png"
+            alt="101 Okey"
+            className="w-8 h-8 rounded-lg shadow object-cover ring-1 ring-amber-400/40 shrink-0"
+          />
           <button
             type="button"
             onClick={copyRoomCode}
