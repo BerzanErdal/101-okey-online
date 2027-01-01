@@ -6,6 +6,7 @@ import {
   Copy,
   Crown,
   LogOut,
+  MicOff,
   Play,
   Plus,
   RefreshCw,
@@ -15,10 +16,13 @@ import {
 } from 'lucide-react';
 import type { ClientGameState, RoomSettings } from '@shared/types';
 import { DEFAULT_ROOM_SETTINGS } from '@shared/types';
+import type { UseVoiceChatResult } from '../hooks/useVoiceChat';
+import { VoicePanel } from './VoicePanel';
 
 interface LobbyProps {
   gameState: ClientGameState | null;
   connected: boolean;
+  voice: UseVoiceChatResult;
   onCreateRoom: (name: string, settings: RoomSettings) => Promise<string | null>;
   onJoinRoom: (roomCode: string, name: string) => Promise<string | null>;
   onLeaveRoom: () => void;
@@ -33,6 +37,7 @@ interface LobbyProps {
 export function Lobby({
   gameState,
   connected,
+  voice,
   onCreateRoom,
   onJoinRoom,
   onLeaveRoom,
@@ -122,6 +127,7 @@ export function Lobby({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <VoicePanel voice={voice} players={gameState.players} mySeat={gameState.mySeat} />
               <button
                 type="button"
                 onClick={copyInviteLink}
@@ -162,11 +168,13 @@ export function Lobby({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {seats.map((seat) => {
                     const pl = gameState.players.find((p) => p.seat === seat);
                     const isMe = seat === gameState.mySeat;
                     const isTeamA = seat % 2 === 0;
+                    const isSpeaking = voice.speakingSeats.has(seat);
+                    const voicePeer = voice.peers.find((v) => v.seat === seat);
                     return (
                       <div
                         key={seat}
@@ -196,11 +204,20 @@ export function Lobby({
                         {pl ? (
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <div
-                                className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-white shadow shrink-0"
-                                style={{ backgroundColor: pl.avatarColor }}
-                              >
-                                {pl.isBot ? <Bot className="w-4 h-4" /> : pl.name.slice(0, 1).toUpperCase()}
+                              <div className="relative shrink-0">
+                                <div
+                                  className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-white shadow ${
+                                    isSpeaking ? 'speaking-ring ring-2 ring-emerald-400' : ''
+                                  }`}
+                                  style={{ backgroundColor: pl.avatarColor }}
+                                >
+                                  {pl.isBot ? <Bot className="w-4 h-4" /> : pl.name.slice(0, 1).toUpperCase()}
+                                </div>
+                                {voicePeer?.joined && voicePeer.muted && (
+                                  <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-600 flex items-center justify-center ring-1 ring-black">
+                                    <MicOff className="w-2.5 h-2.5 text-white" />
+                                  </span>
+                                )}
                               </div>
                               <div className="min-w-0">
                                 <div className="text-sm font-bold text-white truncate">

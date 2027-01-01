@@ -178,6 +178,7 @@ export default function App() {
         <Lobby
           gameState={gameState}
           connected={connected}
+          voice={voice}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onLeaveRoom={handleLeaveRoom}
