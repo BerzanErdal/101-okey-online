@@ -41,6 +41,8 @@ interface RackProps {
   onDragTileChange?: (tile: Tile | null) => void;
   onHoverMeldChange?: (meldId: string | null) => void;
   onDropOnMeld?: (meldId: string, action: 'isleme' | 'swap', tileId: string) => void;
+  onTableDropHoverChange?: (hovering: boolean) => void;
+  onDropGroupOnTable?: (tileIds: string[], isPair: boolean) => void;
   preferredDropSlotRef?: React.MutableRefObject<number | null>;
   drawDragOverRack?: boolean;
   drawDragOverSlot?: number | null;
@@ -193,6 +195,8 @@ export function Rack({
   onDragTileChange,
   onHoverMeldChange,
   onDropOnMeld,
+  onTableDropHoverChange,
+  onDropGroupOnTable,
   preferredDropSlotRef,
   drawDragOverRack = false,
   drawDragOverSlot = null,
@@ -209,6 +213,7 @@ export function Rack({
     overIndices: number[];
     overDiscard: boolean;
     overMeldAction: 'none' | 'isleme' | 'swap';
+    overTableDrop: boolean;
   } | null>(null);
 
   const slotsRef = useRef(slots);
@@ -305,6 +310,18 @@ export function Rack({
 
   const canPlayPhase = isMyTurn && turnPhase === 'play';
   canPlayPhaseRef.current = canPlayPhase;
+  const myOpenTypeRef = useRef<OpenType>(myOpenType);
+  myOpenTypeRef.current = myOpenType;
+  const handLengthRef = useRef(hand.length);
+  handLengthRef.current = hand.length;
+
+  const canDropGroupToTable = (tiles: Tile[]): boolean => {
+    if (!canPlayPhaseRef.current) return false;
+    if (handLengthRef.current - tiles.length < 1) return false;
+    if (myOpenTypeRef.current === 'normal' && tiles.length >= 3) return true;
+    if (myOpenTypeRef.current === 'pairs' && tiles.length === 2) return true;
+    return false;
+  };
 
   const handleSafeDiscard = (tileId: string) => {
     const tile = hand.find((t) => t.id === tileId);
@@ -351,8 +368,12 @@ export function Rack({
   onHoverMeldChangeRef.current = onHoverMeldChange;
   const onDropOnMeldRef = useRef(onDropOnMeld);
   onDropOnMeldRef.current = onDropOnMeld;
+  const onTableDropHoverChangeRef = useRef(onTableDropHoverChange);
+  onTableDropHoverChangeRef.current = onTableDropHoverChange;
+  const onDropGroupOnTableRef = useRef(onDropGroupOnTable);
+  onDropGroupOnTableRef.current = onDropGroupOnTable;
 
-  // Unified pointer-based drag & drop (single tile, whole group, discard, OR drag-to-meld işleme/swap!)
+  // Unified pointer-based drag & drop (single tile, whole group, discard, drag-to-meld işleme/swap, OR drag-group-to-table!)
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const ap = activePointerRef.current;
@@ -370,6 +391,7 @@ export function Rack({
       const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
       const discardEl = el?.closest('[data-discard-zone="true"]') as HTMLElement | null;
       const meldEl = el?.closest('[data-table-meld-id]') as HTMLElement | null;
+      const tableDropEl = el?.closest('[data-table-drop-meld="true"]') as HTMLElement | null;
 
       const meldActionAttr = meldEl?.dataset.tableMeldAction as 'none' | 'isleme' | 'swap' | undefined;
       const overMeldId =
@@ -380,8 +402,11 @@ export function Rack({
 
       const rawOverIdx = slotEl ? Number(slotEl.dataset.rackSlot) : null;
       const overDiscard = Boolean(discardEl && canPlayPhaseRef.current);
+      const overTableDrop = Boolean(
+        !overDiscard && !overMeldId && tableDropEl && canDropGroupToTable(ap.tiles)
+      );
       const overIndices =
-        !overDiscard && !overMeldId && rawOverIdx !== null && !Number.isNaN(rawOverIdx)
+        !overDiscard && !overMeldId && !overTableDrop && rawOverIdx !== null && !Number.isNaN(rawOverIdx)
           ? ap.indices.length > 1
             ? computeGroupDropRange(rawOverIdx, ap.indices.length)
             : [rawOverIdx]
@@ -389,6 +414,7 @@ export function Rack({
 
       onDiscardHoverChange?.(overDiscard);
       onHoverMeldChangeRef.current?.(overMeldId);
+      onTableDropHoverChangeRef.current?.(overTableDrop);
       setDragState({
         indices: ap.indices,
         tiles: ap.tiles,
@@ -398,6 +424,7 @@ export function Rack({
         overIndices,
         overDiscard,
         overMeldAction,
+        overTableDrop,
       });
     };
 
@@ -408,11 +435,13 @@ export function Rack({
       onDiscardHoverChange?.(false);
       onHoverMeldChangeRef.current?.(null);
       onDragTileChangeRef.current?.(null);
+      onTableDropHoverChangeRef.current?.(false);
 
       if (ap.dragging) {
         const el = document.elementFromPoint(e.clientX, e.clientY);
         const meldEl = el?.closest('[data-table-meld-id]') as HTMLElement | null;
         const meldActionAttr = meldEl?.dataset.tableMeldAction;
+        const tableDropEl = el?.closest('[data-table-drop-meld="true"]') as HTMLElement | null;
         const discardEl = el?.closest('[data-discard-zone="true"]') as HTMLElement | null;
         const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
 
@@ -422,6 +451,12 @@ export function Rack({
         } else if (discardEl && canPlayPhaseRef.current) {
           // Dropping onto the discard zone discards just the single grabbed tile
           safeDiscardRef.current(ap.grabbedTile.id);
+        } else if (tableDropEl && canDropGroupToTable(ap.tiles)) {
+          onDropGroupOnTableRef.current?.(
+            ap.tiles.map((t) => t.id),
+            ap.tiles.length === 2
+          );
+          onSelectTile(null);
         } else if (slotEl) {
           const rawTarget = Number(slotEl.dataset.rackSlot);
           if (!Number.isNaN(rawTarget)) {
@@ -874,11 +909,15 @@ export function Rack({
             </div>
           ) : (
             <div
-              className="pointer-events-none fixed z-[9999] flex items-center gap-0.5 p-1 rounded-xl bg-emerald-950/60 ring-2 ring-amber-400/90 shadow-2xl backdrop-blur-sm"
+              className={`pointer-events-none fixed z-[9999] flex items-center gap-0.5 p-1 rounded-xl shadow-2xl backdrop-blur-sm ${
+                dragState.overTableDrop
+                  ? 'bg-emerald-900/80 ring-2 ring-emerald-300 shadow-[0_0_24px_rgba(52,211,153,0.65)]'
+                  : 'bg-emerald-950/60 ring-2 ring-amber-400/90'
+              }`}
               style={{
                 left: dragState.x,
                 top: dragState.y,
-                transform: 'translate(-85%, -50%) scale(1.02)',
+                transform: `translate(-85%, -50%) scale(${dragState.overTableDrop ? 1.08 : 1.02})`,
               }}
             >
               {dragState.tiles.map((t) => (

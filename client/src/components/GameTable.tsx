@@ -72,6 +72,7 @@ export function GameTable({
   const [discardDragOver, setDiscardDragOver] = useState(false);
   const [draggedRackTile, setDraggedRackTile] = useState<TileType | null>(null);
   const [hoveredMeldId, setHoveredMeldId] = useState<string | null>(null);
+  const [tableDropHover, setTableDropHover] = useState(false);
 
   // Drag-to-draw & fly-in animation state
   const preferredDropSlotRef = useRef<number | null>(null);
@@ -517,8 +518,22 @@ export function GameTable({
               </div>
             </div>
 
-            {/* Opened Melds */}
-            <div className="flex-1 min-h-0">
+            {/* Opened Melds (also accepts whole-group drops after opening!) */}
+            <div
+              data-table-drop-meld="true"
+              className={`relative flex-1 min-h-0 rounded-xl transition ${
+                tableDropHover
+                  ? 'ring-2 ring-emerald-400 bg-emerald-500/15 shadow-[inset_0_0_24px_rgba(52,211,153,0.3)]'
+                  : ''
+              }`}
+            >
+              {tableDropHover && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+                  <span className="px-3.5 py-1.5 rounded-full bg-emerald-400 text-stone-950 font-display font-black text-xs shadow-xl">
+                    {me.openType === 'pairs' ? 'Masaya Bırak (Çift Ekle)' : 'Masaya Bırak (Per Ekle)'}
+                  </span>
+                </div>
+              )}
               <TableMelds
                 melds={gameState.tableMelds}
                 okeyDef={gameState.okeyDef}
@@ -655,6 +670,12 @@ export function GameTable({
           onDropOnMeld={(meldId, action, tileId) => {
             if (action === 'swap') onSwapOkey(meldId, tileId);
             else onIsleme(meldId, tileId);
+            setSelectedTileId(null);
+          }}
+          onTableDropHoverChange={setTableDropHover}
+          onDropGroupOnTable={(tileIds, isPair) => {
+            if (isPair) onAddPair(tileIds);
+            else onAddMeld(tileIds);
             setSelectedTileId(null);
           }}
           preferredDropSlotRef={preferredDropSlotRef}
