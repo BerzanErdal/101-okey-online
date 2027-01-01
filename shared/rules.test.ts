@@ -16,6 +16,7 @@ import {
   validateRun,
 } from './rules.js';
 import { DEFAULT_ROOM_SETTINGS, Meld, OkeyDef, Tile, TileColor } from './types.js';
+import { findBestNormalOpening, sortRackByRuns } from './solver.js';
 
 const t = (color: TileColor, number: number, copyIndex: 0 | 1 = 0): Tile => ({
   id: `${color}-${number}-${copyIndex}`,
@@ -276,5 +277,63 @@ describe('Round Scoring', () => {
     });
     expect(out.finishType).toBe('four_pairs_void');
     expect(out.scores.every((s) => s.totalRoundScore === 0)).toBe(true);
+  });
+});
+
+describe('Seri Diz Solver Regression Tests', () => {
+  it('uses duplicate tile copies in separate melds (yellow 11-12-13 + 13-13-13 = 132p)', () => {
+    const okeyY3: OkeyDef = { color: 'yellow', number: 3 };
+    const hand: Tile[] = [
+      t('blue', 9), t('blue', 10), t('yellow', 3), t('blue', 12), // 42
+      t('red', 13), t('black', 13), t('yellow', 13, 0), // 39
+      t('black', 5), t('blue', 5), t('yellow', 5), // 15
+      t('yellow', 11), t('yellow', 12, 0), t('yellow', 12, 1), t('yellow', 13, 1), // 11-12-13 = 36
+      t('red', 4), t('red', 9, 0), t('red', 9, 1),
+      t('black', 7), t('black', 8, 0), t('black', 8, 1),
+      fake(0), t('yellow', 7),
+    ];
+
+    const best = findBestNormalOpening(hand, okeyY3);
+    expect(best.totalPoints).toBe(132);
+
+    const slots = sortRackByRuns(hand, okeyY3);
+    const placedIds = slots.filter(Boolean).map((x) => x!.id);
+    expect(placedIds).toHaveLength(hand.length);
+    expect(new Set(placedIds).size).toBe(hand.length);
+  });
+
+  it('never overwrites slot 14 or drops a leftover into a Row 0 meld separator gap', () => {
+    const okeyB8: OkeyDef = { color: 'blue', number: 8 };
+    const hand: Tile[] = [
+      // Row 0 fills EXACTLY 14 columns: 5 + gap(1) + 3 + gap(1) + 4 = 14!
+      t('blue', 5), t('blue', 6), t('blue', 8), fake(0), t('blue', 9), // 5 tiles
+      t('red', 6), t('red', 7), t('red', 8), // 3 tiles
+      t('red', 1), t('black', 1), t('blue', 1), t('yellow', 1), // 4 tiles
+      // Leftovers (10 tiles, starting with red-10!)
+      t('red', 10), t('red', 13), t('black', 4), t('black', 6),
+      t('blue', 2), t('blue', 6, 1), t('yellow', 3), t('yellow', 5),
+      t('yellow', 11), t('yellow', 9),
+    ];
+
+    const slots = sortRackByRuns(hand, okeyB8);
+    // All 22 unique tiles preserved
+    const placed = slots.filter(Boolean) as Tile[];
+    expect(placed).toHaveLength(22);
+    expect(new Set(placed.map((x) => x.id)).size).toBe(22);
+
+    // Every contiguous segment in Row 0 must be either a valid meld (length >= 3) or separated by null gaps,
+    // and specifically red-10 (which is NOT part of any valid meld on Row 0) must sit cleanly on Row 1.
+    const row0 = slots.slice(0, 14);
+    let seg: Tile[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const tile = i < 14 ? row0[i] : null;
+      if (tile) seg.push(tile);
+      else if (seg.length > 0) {
+        expect(seg.length).toBeGreaterThanOrEqual(3);
+        seg = [];
+      }
+    }
+    const red10Idx = slots.findIndex((s) => s?.id === 'red-10-0');
+    expect(red10Idx).toBeGreaterThanOrEqual(14);
   });
 });

@@ -215,7 +215,19 @@ export function generateCandidateMelds(hand: Tile[], okeyDef: OkeyDef): Candidat
 }
 
 /**
+ * Key representing a tile's functional identity for copy-aware allocation.
+ * Real okeys share the 'OKEY' bucket; fake okeys share the okey's effective color-number bucket.
+ */
+function tileBucketKey(tile: Tile, okeyDef: OkeyDef): string {
+  if (isOkeyTile(tile, okeyDef)) return 'OKEY';
+  const eff = getEffectiveTile(tile, okeyDef);
+  return `${eff.color}-${eff.number}`;
+}
+
+/**
  * Finds a high-scoring set of non-overlapping runs/groups.
+ * Resolves duplicate tile copies (copyIndex 0 / 1) dynamically so a tile present twice
+ * can be used in two separate melds (e.g. yellow-13 in both 13-13-13 and 11-12-13).
  * Supports requiring a specific tile ID (left discard rule) and ensures at least 1 tile remains to discard.
  */
 export function findBestNormalOpening(
@@ -225,51 +237,81 @@ export function findBestNormalOpening(
 ): { melds: CandidateMeld[]; totalPoints: number } {
   const requiredTileId = options?.requiredTileId ?? null;
   const maxNodes = options?.maxSearchNodes ?? 1500;
-  const candidates = generateCandidateMelds(hand, okeyDef);
+  const rawCandidates = generateCandidateMelds(hand, okeyDef);
 
-  // Deduplicate exact same tileIds isn't enough when 2 identical copies exist;
-  // also check exact copy if requiredTileId is a duplicate of a represented tile.
-  if (requiredTileId) {
-    const reqTile = hand.find((t) => t.id === requiredTileId);
-    if (reqTile && !isOkeyTile(reqTile, okeyDef)) {
-      const reqEff = getEffectiveTile(reqTile, okeyDef);
-      const extra: CandidateMeld[] = [];
-      for (const c of candidates) {
-        if (c.usedIds.includes(requiredTileId)) continue;
-        const idx = c.tiles.findIndex((t) => {
-          if (isOkeyTile(t, okeyDef)) return false;
-          const e = getEffectiveTile(t, okeyDef);
-          return e.color === reqEff.color && e.number === reqEff.number;
-        });
-        if (idx >= 0) {
-          const swapped = c.tiles.map((t, i) => (i === idx ? reqTile : t));
-          extra.push({
-            ...c,
-            tiles: swapped,
-            usedIds: swapped.map((t) => t.id),
-          });
-        }
-      }
-      candidates.push(...extra);
-    }
+  // Group available tiles in hand by bucket key, keeping exact copies
+  const buckets = new Map<string, Tile[]>();
+  for (const t of hand) {
+    const k = tileBucketKey(t, okeyDef);
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k)!.push(t);
   }
+  const reqKey = requiredTileId
+    ? (() => {
+        const rt = hand.find((t) => t.id === requiredTileId);
+        return rt ? tileBucketKey(rt, okeyDef) : null;
+      })()
+    : null;
 
+  // Build candidate pattern pool (deduplicated by sorted bucket keys + points)
+  interface PoolPattern {
+    type: 'run' | 'group';
+    points: number;
+    keys: string[];
+    hasReqKey: boolean;
+  }
+  const seenPattern = new Set<string>();
+  const allPatterns: PoolPattern[] = [];
+  for (const c of rawCandidates) {
+    if (c.type === 'pair') continue;
+    const keys = c.tiles.map((t) => tileBucketKey(t, okeyDef));
+    const sig = `${c.type}:${[...keys].sort().join(',')}`;
+    if (seenPattern.has(sig)) continue;
+    seenPattern.add(sig);
+    allPatterns.push({
+      type: c.type,
+      points: c.points,
+      keys,
+      hasReqKey: reqKey !== null && keys.includes(reqKey),
+    });
+  }
+  allPatterns.sort((a, b) => b.points - a.points);
+
+  const reqPool = requiredTileId ? allPatterns.filter((p) => p.hasReqKey).slice(0, 25) : [];
+  const otherPool = allPatterns.filter((p) => !p.hasReqKey).slice(0, 50);
+  const pool = [...reqPool, ...otherPool];
+  pool.sort((a, b) => b.points - a.points);
+
+  const used = new Set<string>();
+  const current: CandidateMeld[] = [];
   let best: CandidateMeld[] = [];
   let bestScore = -1;
   let bestIncludesReq = false;
   let nodes = 0;
 
-  // Cap search pool to top 60 candidates + any containing requiredTileId
-  const reqPool = requiredTileId ? candidates.filter((c) => c.usedIds.includes(requiredTileId)) : [];
-  const otherPool = candidates.filter((c) => !requiredTileId || !c.usedIds.includes(requiredTileId)).slice(0, 50);
-  const pool = [...reqPool.slice(0, 25), ...otherPool];
-  pool.sort((a, b) => b.points - a.points);
-
-  const used = new Set<string>();
-  const current: CandidateMeld[] = [];
+  // Try to allocate distinct unused tile copies for a pattern (preferring requiredTileId if matching)
+  const tryAllocate = (p: PoolPattern): Tile[] | null => {
+    const picked: Tile[] = [];
+    const localUsed = new Set<string>();
+    for (const k of p.keys) {
+      const list = buckets.get(k);
+      if (!list) return null;
+      // Prefer requiredTileId if it hasn't been used yet
+      let chosen: Tile | undefined;
+      if (requiredTileId && !used.has(requiredTileId) && !localUsed.has(requiredTileId)) {
+        chosen = list.find((t) => t.id === requiredTileId);
+      }
+      if (!chosen) {
+        chosen = list.find((t) => !used.has(t.id) && !localUsed.has(t.id));
+      }
+      if (!chosen) return null;
+      localUsed.add(chosen.id);
+      picked.push(chosen);
+    }
+    return picked;
+  };
 
   const updateBest = (score: number) => {
-    // Must leave at least 1 tile to discard
     if (used.size >= hand.length) return;
     const hasReq = !requiredTileId || used.has(requiredTileId);
     if (requiredTileId && !hasReq && bestIncludesReq) return;
@@ -294,15 +336,22 @@ export function findBestNormalOpening(
     if (bestIncludesReq && score + remainingPossible <= bestScore) return;
 
     for (let i = idx; i < pool.length; i++) {
-      const c = pool[i];
-      if (used.size + c.usedIds.length >= hand.length) continue;
-      if (c.usedIds.some((id) => used.has(id))) continue;
+      const p = pool[i];
+      if (used.size + p.keys.length >= hand.length) continue;
+      const allocated = tryAllocate(p);
+      if (!allocated) continue;
 
-      for (const id of c.usedIds) used.add(id);
-      current.push(c);
-      dfs(i + 1, score + c.points);
+      for (const t of allocated) used.add(t.id);
+      current.push({
+        tiles: allocated,
+        type: p.type,
+        points: p.points,
+        usedIds: allocated.map((t) => t.id),
+      });
+      // Recurse at `i` so two identical melds using separate duplicate copies can both be selected
+      dfs(i, score + p.points);
       current.pop();
-      for (const id of c.usedIds) used.delete(id);
+      for (const t of allocated) used.delete(t.id);
 
       if (nodes > maxNodes) return;
     }
@@ -318,11 +367,38 @@ export function findBestNormalOpening(
 }
 
 /**
+ * Helper to place any accidentally unplaced tile safely, scanning from the end backwards
+ * and avoiding protected meld-separator gap slots whenever possible.
+ */
+function placeRemainingSafely(slots: (Tile | null)[], hand: Tile[], gapSlots: Set<number>) {
+  const placedIds = new Set(slots.filter(Boolean).map((t) => t!.id));
+  for (const t of hand) {
+    if (placedIds.has(t.id)) continue;
+    let target = -1;
+    // First pass: find empty slot backwards, skipping separator gaps between valid melds
+    for (let i = 27; i >= 0; i--) {
+      if (slots[i] === null && !gapSlots.has(i)) {
+        target = i;
+        break;
+      }
+    }
+    // Second pass: only use a gap slot if the rack literally has no other space
+    if (target === -1) {
+      target = slots.findIndex((s) => s === null);
+    }
+    if (target !== -1) {
+      slots[target] = t;
+      placedIds.add(t.id);
+    }
+  }
+}
+
+/**
  * Sorts a rack visually by best runs/groups first, then leftover tiles grouped by color & number.
  * Returns a 28-slot array (Tile | null) matching the 2-row x 14-column wooden rack.
  */
 export function sortRackByRuns(hand: Tile[], okeyDef: OkeyDef): (Tile | null)[] {
-  const best = findBestNormalOpening(hand, okeyDef, { maxSearchNodes: 800 });
+  const best = findBestNormalOpening(hand, okeyDef, { maxSearchNodes: 1500 });
   const usedIds = new Set(best.melds.flatMap((m) => m.usedIds));
   const leftovers = hand.filter((t) => !usedIds.has(t.id));
 
@@ -338,16 +414,21 @@ export function sortRackByRuns(hand: Tile[], okeyDef: OkeyDef): (Tile | null)[] 
   });
 
   const slots: (Tile | null)[] = Array(28).fill(null);
+  const gapSlots = new Set<number>();
   let row = 0;
   let col = 0;
 
   for (const meld of best.melds) {
-    if (col > 0 && col + meld.tiles.length + 1 > 14) {
-      row = 1;
+    const neededCols = meld.tiles.length + (col > 0 ? 1 : 0);
+    if (col > 0 && col + neededCols > 14) {
+      row++;
       col = 0;
     }
     if (row > 1) break;
-    if (col > 0) col++; // 1-slot gap between melds
+    if (col > 0) {
+      gapSlots.add(row * 14 + col);
+      col++; // 1-slot separator gap between valid melds
+    }
     for (const t of meld.tiles) {
       const idx = row * 14 + col;
       if (idx < 28) slots[idx] = t;
@@ -355,34 +436,30 @@ export function sortRackByRuns(hand: Tile[], okeyDef: OkeyDef): (Tile | null)[] 
     }
   }
 
-  // Place leftovers starting from next available slot with a gap
-  if (col > 0 && col < 14) col++;
+  // Normalize cursor before placing leftovers (fixes row-wrap overwrite when row 0 ends at col === 14!)
+  if (col >= 14) {
+    row++;
+    col = 0;
+  } else if (col > 0) {
+    gapSlots.add(row * 14 + col);
+    col++;
+    if (col >= 14) {
+      row++;
+      col = 0;
+    }
+  }
+
   for (const t of leftovers) {
-    let idx = row * 14 + col;
-    if (idx >= 28) {
-      // Find any empty slot
-      const empty = slots.findIndex((s) => s === null);
-      if (empty === -1) break;
-      slots[empty] = t;
-    } else {
-      slots[idx] = t;
-      col++;
-      if (col >= 14) {
-        row++;
-        col = 0;
-      }
+    if (col >= 14) {
+      row++;
+      col = 0;
     }
+    if (row > 1) break;
+    slots[row * 14 + col] = t;
+    col++;
   }
 
-  // Guarantee no tile was dropped
-  const placedIds = new Set(slots.filter(Boolean).map((t) => t!.id));
-  for (const t of hand) {
-    if (!placedIds.has(t.id)) {
-      const empty = slots.findIndex((s) => s === null);
-      if (empty !== -1) slots[empty] = t;
-    }
-  }
-
+  placeRemainingSafely(slots, hand, gapSlots);
   return slots;
 }
 
@@ -406,6 +483,7 @@ export function sortRackByPairs(hand: Tile[], okeyDef: OkeyDef): (Tile | null)[]
   });
 
   const slots: (Tile | null)[] = Array(28).fill(null);
+  const gapSlots = new Set<number>();
   let row = 0;
   let col = 0;
 
@@ -417,38 +495,31 @@ export function sortRackByPairs(hand: Tile[], okeyDef: OkeyDef): (Tile | null)[]
     if (row > 1) break;
     slots[row * 14 + col] = pair.tiles[0];
     slots[row * 14 + col + 1] = pair.tiles[1];
-    col += 3; // 1 gap between pairs
+    col += 2;
     if (col >= 14) {
       row++;
       col = 0;
-    }
-  }
-
-  for (const t of leftovers) {
-    let placed = false;
-    while (row <= 1) {
-      if (col < 14 && slots[row * 14 + col] === null) {
-        slots[row * 14 + col] = t;
-        col++;
-        if (col >= 14) {
-          row++;
-          col = 0;
-        }
-        placed = true;
-        break;
-      }
+    } else {
+      gapSlots.add(row * 14 + col);
       col++;
       if (col >= 14) {
         row++;
         col = 0;
       }
     }
-    if (!placed) {
-      const empty = slots.findIndex((s) => s === null);
-      if (empty !== -1) slots[empty] = t;
-    }
   }
 
+  for (const t of leftovers) {
+    if (col >= 14) {
+      row++;
+      col = 0;
+    }
+    if (row > 1) break;
+    slots[row * 14 + col] = t;
+    col++;
+  }
+
+  placeRemainingSafely(slots, hand, gapSlots);
   return slots;
 }
 
