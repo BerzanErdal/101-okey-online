@@ -222,6 +222,20 @@ export function Rack({
     }
   };
 
+  const handleSafeDiscard = (tileId: string) => {
+    const tile = hand.find((t) => t.id === tileId);
+    if (!tile) return;
+    if (okeyDef && hand.length > 1) {
+      if (isOkeyTile(tile, okeyDef)) {
+        if (!window.confirm('DİKKAT: Okey taşını yere atarsanız +101 ceza yersiniz! Yine de atılsın mı?')) return;
+      } else if (islekPenalty && isTilePlayableOnTable(tile, tableMelds, okeyDef)) {
+        if (!window.confirm('DİKKAT: Bu taş masada işlek (+101 ceza olabilir)! Yine de atılsın mı?')) return;
+      }
+    }
+    onDiscard(tileId);
+    onSelectTile(null);
+  };
+
   const canPlayPhase = isMyTurn && turnPhase === 'play';
   const isSelectedTileIslek =
     Boolean(selectedTileId && okeyDef && islekPenalty) &&
@@ -374,27 +388,33 @@ export function Rack({
             </button>
           )}
 
-          {canPlayPhase && selectedTileId && (
+          {canPlayPhase && (
             <button
               type="button"
+              disabled={!selectedTileId}
               onClick={() => {
-                if (isSelectedTileOkey && hand.length > 1) {
-                  if (!window.confirm('DİKKAT: Okey taşını yere atarsanız +101 ceza yersiniz! Yine de atılsın mı?')) return;
-                } else if (isSelectedTileIslek && hand.length > 1) {
-                  if (!window.confirm('DİKKAT: Bu taş masada işlek (+101 ceza olabilir)! Yine de atılsın mı?')) return;
-                }
-                onDiscard(selectedTileId);
-                onSelectTile(null);
+                if (!selectedTileId) return;
+                handleSafeDiscard(selectedTileId);
               }}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-black shadow cursor-pointer transition ${
-                (isSelectedTileIslek || isSelectedTileOkey) && hand.length > 1
-                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-amber-400 hover:bg-amber-300 text-stone-950'
+              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-black shadow cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed ${
+                !selectedTileId
+                  ? 'bg-stone-700/80 text-stone-200 border border-white/15'
+                  : (isSelectedTileIslek || isSelectedTileOkey) && hand.length > 1
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : 'bg-amber-400 hover:bg-amber-300 text-stone-950'
               }`}
-              title="Seçili taşı yere at"
+              title="Seçili taşı yere at (veya taşa çift tıkla / sağa sürükle)"
             >
-              {hand.length === 1 ? <Sparkles className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
-              {hand.length === 1 ? 'Bitir!' : isSelectedTileIslek ? 'At (İşlek!)' : isSelectedTileOkey ? 'At (Okey!)' : 'Taşı At'}
+              {selectedTileId && hand.length === 1 ? <Sparkles className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+              {!selectedTileId
+                ? 'Taş Seç & At'
+                : hand.length === 1
+                  ? 'Bitir!'
+                  : isSelectedTileIslek
+                    ? 'At (İşlek!)'
+                    : isSelectedTileOkey
+                      ? 'At (Okey!)'
+                      : 'Taşı At'}
             </button>
           )}
         </div>
@@ -430,6 +450,7 @@ export function Rack({
                       setDragFromIdx(idx);
                       e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', String(idx));
+                      e.dataTransfer.setData('application/x-okey-tile', tile.id);
                     }}
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -451,6 +472,9 @@ export function Rack({
                     }}
                     onPointerDown={(e) => handleSlotPointerDown(idx, e)}
                     onClick={() => handleSlotClick(idx)}
+                    onDoubleClick={() => {
+                      if (tile && canPlayPhase) handleSafeDiscard(tile.id);
+                    }}
                     className={`h-[56px] sm:h-[62px] flex items-center justify-center rounded-md transition ${
                       isDragOver ? 'bg-amber-400/25 ring-1 ring-amber-400' : ''
                     } ${!tile && selectedTileId ? 'cursor-pointer hover:bg-white/10' : ''}`}
@@ -476,8 +500,8 @@ export function Rack({
       </div>
 
       {/* Subtle hint */}
-      <div className="mt-1 flex items-center justify-between text-[10px] text-emerald-100/50 px-1">
-        <span>Taşları sürükleyip diz • İki farklı per arasına 1 boşluk bırak</span>
+      <div className="mt-1 flex items-center justify-between text-[10px] text-emerald-100/60 px-1">
+        <span>Sürükle-bırak ile diz • Çift tıkla veya sağa sürükleyerek taş at</span>
         <span>{hand.length} taş elinde</span>
       </div>
     </div>

@@ -13,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { ClientGameState, GameEvent, PlayerPublicInfo } from '@shared/types';
+import { isOkeyTile, isTilePlayableOnTable } from '@shared/rules';
 import type { UseVoiceChatResult } from '../hooks/useVoiceChat';
 import { TileView } from './Tile';
 import { TableMelds } from './TableMelds';
@@ -67,6 +68,7 @@ export function GameTable({
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [remainingSec, setRemainingSec] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [discardDragOver, setDiscardDragOver] = useState(false);
 
   const mySeat = gameState.mySeat;
   const isMyTurn = gameState.currentTurnSeat === mySeat;
@@ -120,6 +122,24 @@ export function GameTable({
     Boolean(leftP?.lastDiscard);
 
   const canDrawDeck = isMyTurn && gameState.turnPhase === 'draw' && gameState.drawPileCount > 0;
+  const canDiscardNow = isMyTurn && gameState.turnPhase === 'play';
+
+  const handleSafeDiscardFromTable = (tileId: string) => {
+    const tile = gameState.myHand.find((t) => t.id === tileId);
+    if (!tile || !canDiscardNow) return;
+    if (gameState.okeyDef && gameState.myHand.length > 1) {
+      if (isOkeyTile(tile, gameState.okeyDef)) {
+        if (!window.confirm('DİKKAT: Okey taşını yere atarsanız +101 ceza yersiniz! Yine de atılsın mı?')) return;
+      } else if (
+        gameState.settings.islekPenalty &&
+        isTilePlayableOnTable(tile, gameState.tableMelds, gameState.okeyDef)
+      ) {
+        if (!window.confirm('DİKKAT: Bu taş masada işlek (+101 ceza olabilir)! Yine de atılsın mı?')) return;
+      }
+    }
+    onDiscard(tileId);
+    setSelectedTileId(null);
+  };
 
   return (
     <div className="h-[100dvh] felt-table felt-pattern flex flex-col overflow-hidden relative">
@@ -228,12 +248,12 @@ export function GameTable({
         </div>
       </header>
 
-      {/* Event Toasts */}
-      <div className="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5 w-full max-w-md px-3">
+      {/* Event Toasts (top-right so top player badge stays unobstructed) */}
+      <div className="pointer-events-none fixed top-16 right-3 z-40 flex flex-col items-end gap-1.5 w-full max-w-xs px-1">
         {toasts.map((ev) => (
           <div
             key={ev.id}
-            className={`animate-toast-in px-3.5 py-1.5 rounded-full text-xs font-bold shadow-xl backdrop-blur-md border ${
+            className={`animate-toast-in px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-xl backdrop-blur-md border ${
               ev.type === 'penalty'
                 ? 'bg-rose-950/90 border-rose-400/60 text-rose-100'
                 : ev.type === 'open' || ev.type === 'swap' || ev.type === 'finish'
@@ -387,12 +407,52 @@ export function GameTable({
                   isPairsMode={gameState.settings.mode === 'pairs'}
                   okeyDef={gameState.okeyDef}
                 />
-                <div className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] font-semibold text-amber-200/70">Attığın</span>
+                <div
+                  onDragOver={(e) => {
+                    if (!canDiscardNow) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (!discardDragOver) setDiscardDragOver(true);
+                  }}
+                  onDragLeave={() => {
+                    if (discardDragOver) setDiscardDragOver(false);
+                  }}
+                  onDrop={(e) => {
+                    setDiscardDragOver(false);
+                    if (!canDiscardNow) return;
+                    e.preventDefault();
+                    const tileId = e.dataTransfer.getData('application/x-okey-tile');
+                    if (tileId) handleSafeDiscardFromTable(tileId);
+                  }}
+                  onClick={() => {
+                    if (canDiscardNow && selectedTileId) {
+                      handleSafeDiscardFromTable(selectedTileId);
+                    }
+                  }}
+                  className={`flex flex-col items-center gap-1.5 px-3 py-2.5 rounded-2xl border-2 border-dashed transition ${
+                    discardDragOver
+                      ? 'border-amber-300 bg-amber-400/25 scale-105 shadow-[0_0_24px_rgba(251,191,36,0.45)]'
+                      : canDiscardNow
+                        ? 'border-amber-400/70 bg-amber-500/10 hover:bg-amber-500/20 cursor-pointer'
+                        : 'border-transparent'
+                  }`}
+                  title={canDiscardNow ? 'Taş atmak için buraya sürükle veya tıkla' : undefined}
+                >
+                  <span className={`text-[10px] font-bold whitespace-nowrap ${canDiscardNow ? 'text-amber-300' : 'text-amber-200/70'}`}>
+                    {discardDragOver ? 'Bırak & At!' : canDiscardNow ? 'Buraya At' : 'Attığın'}
+                  </span>
                   {me.lastDiscard ? (
                     <TileView tile={me.lastDiscard} okeyDef={gameState.okeyDef} size="sm" />
                   ) : (
-                    <div className="w-8 h-11 rounded-[5px] border border-dashed border-white/20 bg-black/20" />
+                    <div
+                      className={`w-9 h-12 rounded-[6px] border-2 border-dashed flex items-center justify-center text-[9px] font-bold text-center leading-tight px-0.5 ${
+                        canDiscardNow
+                          ? 'border-amber-400/70 bg-amber-400/10 text-amber-200'
+                          : 'border-white/20 bg-black/20 text-transparent'
+                      }`}
+                    >
+                      {canDiscardNow ? 'AT' : ''}
+                    </div>
                   )}
                 </div>
               </>
