@@ -106,7 +106,7 @@ export function TileView({
 
       {tile.isFakeOkey ? (
         <div className="flex flex-col items-center justify-center">
-          <span className={`${s.num} ${c.text}`}>★</span>
+          <span className={`${s.num} ${size === 'rack' ? 'okey-rack-tile-num' : ''} ${c.text}`}>★</span>
           {okeyDef && size !== 'xs' && (
             <span className="text-[7px] sm:text-[8px] font-bold text-stone-500 leading-none mt-[1px] sm:mt-0.5">
               {okeyDef.number}
@@ -115,13 +115,13 @@ export function TileView({
         </div>
       ) : isRealOkey ? (
         <div className="flex flex-col items-center justify-center">
-          <span className={`${s.num} ${c.text}`}>{tile.number}</span>
-          <span className={`${s.dot} rounded-full bg-gradient-to-br from-amber-300 to-amber-500 ring-1 ring-amber-600/40`} />
+          <span className={`${s.num} ${size === 'rack' ? 'okey-rack-tile-num' : ''} ${c.text}`}>{tile.number}</span>
+          <span className={`${s.dot} ${size === 'rack' ? 'okey-rack-tile-dot' : ''} rounded-full bg-gradient-to-br from-amber-300 to-amber-500 ring-1 ring-amber-600/40`} />
         </div>
       ) : (
         <div className="flex flex-col items-center justify-center">
-          <span className={`${s.num} ${c.text}`}>{tile.number}</span>
-          <span className={`${s.dot} rounded-full ${c.dot}`} />
+          <span className={`${s.num} ${size === 'rack' ? 'okey-rack-tile-num' : ''} ${c.text}`}>{tile.number}</span>
+          <span className={`${s.dot} ${size === 'rack' ? 'okey-rack-tile-dot' : ''} rounded-full ${c.dot}`} />
         </div>
       )}
     </button>

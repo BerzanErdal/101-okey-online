@@ -586,9 +586,9 @@ export function Rack({
   );
 
   return (
-    <div className="w-full max-w-[820px] mx-auto px-1.5 sm:px-2 pb-1.5 sm:pb-2 select-none">
+    <div className="okey-rack-wrap w-full max-w-[820px] mx-auto px-1.5 sm:px-2 pb-1.5 sm:pb-2 select-none">
       {/* Action Bar above rack */}
-      <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-1.5 mb-1.5">
+      <div className="okey-rack-bar flex flex-wrap items-center justify-between gap-1 sm:gap-1.5 mb-1.5">
         <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             type="button"
@@ -746,17 +746,17 @@ export function Rack({
       {/* Wooden Rack — 100% fluid 2×14 grid, ZERO horizontal scroll on mobile! */}
       <div
         data-rack-container="true"
-        className={`wood-rack rounded-xl sm:rounded-2xl p-1 sm:p-2.5 transition-shadow duration-150 ${
+        className={`okey-rack-wood wood-rack rounded-xl sm:rounded-2xl p-1 sm:p-2.5 transition-shadow duration-150 ${
           drawDragOverRack
             ? 'ring-2 ring-emerald-400 shadow-[0_0_28px_rgba(52,211,153,0.45)]'
             : ''
         }`}
       >
-        <div className="space-y-1 sm:space-y-1.5">
+        <div className="okey-rack-grooves space-y-1 sm:space-y-1.5">
           {[0, 1].map((row) => (
             <div
               key={row}
-              className="wood-groove rounded-md sm:rounded-lg p-[3px] sm:p-1 grid grid-cols-14 gap-[2px] sm:gap-1"
+              className="okey-rack-groove wood-groove rounded-md sm:rounded-lg p-[3px] sm:p-1 grid grid-cols-14 gap-[2px] sm:gap-1"
             >
               {Array.from({ length: 14 }).map((_, col) => {
                 const idx = row * 14 + col;
@@ -775,7 +775,7 @@ export function Rack({
                     data-rack-slot={idx}
                     onPointerDown={(e) => handleSlotPointerDown(idx, e)}
                     style={{ touchAction: 'none' }}
-                    className={`relative aspect-[2/3] min-h-[38px] sm:min-h-[54px] flex items-center justify-center rounded-[4px] sm:rounded-md transition ${
+                    className={`okey-rack-slot relative aspect-[2/3] min-h-[38px] sm:min-h-[54px] flex items-center justify-center rounded-[4px] sm:rounded-md transition ${
                       isDrawTargetSlot
                         ? 'bg-emerald-400/40 ring-2 ring-emerald-300'
                         : isDragOver
@@ -816,7 +816,7 @@ export function Rack({
       </div>
 
       {/* Subtle hint */}
-      <div className="mt-1 flex items-center justify-between text-[9px] sm:text-[10px] text-emerald-100/60 px-1">
+      <div className="okey-rack-hint mt-1 flex items-center justify-between text-[9px] sm:text-[10px] text-emerald-100/60 px-1">
         <span>Perin en sağından tut: tüm grup birlikte taşınır</span>
         <span className="shrink-0 ml-2">{hand.length} taş</span>
       </div>

@@ -271,9 +271,9 @@ export function GameTable({
   };
 
   return (
-    <div className="h-[100dvh] felt-table felt-pattern flex flex-col overflow-hidden relative">
+    <div className="okey-game-shell h-[100dvh] felt-table felt-pattern flex flex-col overflow-hidden relative">
       {/* Top Bar — compact on mobile */}
-      <header className="shrink-0 flex items-center justify-between gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 bg-black/35 border-b border-white/10 backdrop-blur-md z-30">
+      <header className="okey-header shrink-0 flex items-center justify-between gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 bg-black/35 border-b border-white/10 backdrop-blur-md z-30">
         <div className="flex items-center gap-1.5 min-w-0">
           <img
             src="/icon-192.png"
@@ -399,9 +399,9 @@ export function GameTable({
       </div>
 
       {/* Main Playing Area */}
-      <main className="flex-1 min-h-0 flex flex-col px-1.5 sm:px-4 pt-1.5 sm:pt-2 pb-1 gap-1 sm:gap-1.5 relative">
+      <main className="okey-main flex-1 min-h-0 flex flex-col px-1.5 sm:px-4 pt-1.5 sm:pt-2 pb-1 gap-1 sm:gap-1.5 relative">
         {/* Top Opponent Seat */}
-        <div className="shrink-0 flex justify-center items-center">
+        <div className="okey-top-seat shrink-0 flex justify-center items-center">
           {topP && (
             <PlayerBadge
               player={topP}
@@ -467,7 +467,7 @@ export function GameTable({
           {/* Center Area: Deck/Indicator bar + Opened Melds Board */}
           <div className="min-h-0 flex flex-col gap-1.5 sm:gap-2 rounded-2xl bg-black/20 border border-emerald-300/15 p-1.5 sm:p-3 overflow-hidden">
             {/* Deck & Gösterge Strip */}
-            <div className="shrink-0 flex flex-wrap items-center justify-center gap-2 sm:gap-5 pb-1.5 sm:pb-2 border-b border-white/10">
+            <div className="okey-deck-strip shrink-0 flex flex-wrap items-center justify-center gap-2 sm:gap-5 pb-1.5 sm:pb-2 border-b border-white/10">
               {gameState.indicator && (
                 <div className="flex items-center gap-1 sm:gap-1.5">
                   <div className="text-right leading-tight">
@@ -590,7 +590,7 @@ export function GameTable({
 
       {/* Bottom: Player's own status strip + Fluid Wooden Rack */}
       <footer className="shrink-0 bg-gradient-to-t from-black/55 via-black/25 to-transparent pt-0.5 sm:pt-1">
-        <div className="max-w-[820px] mx-auto px-2 sm:px-3 mb-0.5 sm:mb-1 flex items-center justify-between text-[10px] sm:text-[11px]">
+        <div className="okey-player-strip max-w-[820px] mx-auto px-2 sm:px-3 mb-0.5 sm:mb-1 flex items-center justify-between text-[10px] sm:text-[11px]">
           <div className="flex items-center gap-1.5 min-w-0">
             <div
               className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center font-bold text-white text-[9px] sm:text-[10px] shrink-0 ${
