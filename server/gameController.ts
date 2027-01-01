@@ -250,6 +250,7 @@ export class GameController {
     if (room.turnSnapshot !== null) return;
     const p = room.players[seat]!;
     const snap: TurnSnapshot = {
+      turnPhase: room.turnPhase,
       hand: p.hand.map((t) => ({ ...t })),
       tableMelds: cloneMelds(room.tableMelds),
       discardsBySeat: room.players.map((pl) => (pl ? pl.discards.map((t) => ({ ...t })) : [])),
@@ -601,9 +602,6 @@ export class GameController {
     if (!snap) return { ok: false, error: 'Geri alınacak bir hamle yok.' };
 
     const p = room.players[seat]!;
-    const hadTakenFromDiscard = snap.tookDiscardTileId === null && room.tookDiscardTileId !== null;
-    const drewDiscardInSnap = snap.tookDiscardFromSeat !== null;
-
     p.hand = snap.hand.map((t) => ({ ...t }));
     room.tableMelds = cloneMelds(snap.tableMelds);
     for (let i = 0; i < 4; i++) {
@@ -613,20 +611,12 @@ export class GameController {
     p.openType = snap.openType;
     p.openedPoints = snap.openedPoints;
     p.openedPairCount = snap.openedPairCount;
+    room.turnPhase = snap.turnPhase;
     room.didIslemeThisTurn = snap.didIslemeThisTurn;
     room.openedHistory = room.openedHistory.slice(0, snap.openedHistoryLen);
     room.pendingLeftDiscardPenalty = snap.openedWithLeftDiscardPendingPenalty;
-
-    if (hadTakenFromDiscard || (room.tookDiscardTileId !== null && !drewDiscardInSnap)) {
-      // Returned the left discard tile back to discard pile -> back to draw phase
-      room.tookDiscardTileId = null;
-      room.tookDiscardFromSeat = null;
-      room.turnPhase = 'draw';
-    } else {
-      room.tookDiscardTileId = snap.tookDiscardTileId;
-      room.tookDiscardFromSeat = snap.tookDiscardFromSeat;
-    }
-
+    room.tookDiscardTileId = snap.tookDiscardTileId;
+    room.tookDiscardFromSeat = snap.tookDiscardFromSeat;
     room.turnSnapshot = null;
     room.lastActivityAt = Date.now();
     this.emitState(room);

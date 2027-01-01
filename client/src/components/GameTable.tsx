@@ -92,7 +92,6 @@ export function GameTable({
     [gameState.myHand, selectedTileId]
   );
 
-  // Turn countdown timer
   useEffect(() => {
     if (!gameState.turnDeadline) {
       setRemainingSec(null);
@@ -143,21 +142,21 @@ export function GameTable({
 
   return (
     <div className="h-[100dvh] felt-table felt-pattern flex flex-col overflow-hidden relative">
-      {/* Top Bar */}
-      <header className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-black/35 border-b border-white/10 backdrop-blur-md z-30">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Top Bar — compact on mobile */}
+      <header className="shrink-0 flex items-center justify-between gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 bg-black/35 border-b border-white/10 backdrop-blur-md z-30">
+        <div className="flex items-center gap-1.5 min-w-0">
           <img
             src="/icon-192.png"
             alt="101 Okey"
-            className="w-8 h-8 rounded-lg shadow object-cover ring-1 ring-amber-400/40 shrink-0"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg shadow object-cover ring-1 ring-amber-400/40 shrink-0"
           />
           <button
             type="button"
             onClick={copyRoomCode}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-amber-300 tracking-wider cursor-pointer transition"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] sm:text-[11px] font-bold text-amber-300 tracking-wider cursor-pointer transition"
             title="Davet linkini kopyala"
           >
-            {gameState.roomCode}
+            <span className="hidden min-[380px]:inline">{gameState.roomCode}</span>
             {copiedCode ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-stone-300" />}
           </button>
           <span className="hidden md:inline text-xs text-emerald-100/80 font-semibold whitespace-nowrap">
@@ -168,41 +167,44 @@ export function GameTable({
         </div>
 
         {/* Center turn pill */}
-        <div className="flex items-center gap-2">
-          <div
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow transition ${
-              isMyTurn
-                ? 'bg-amber-400 text-stone-950'
-                : 'bg-white/10 text-stone-200'
-            }`}
-          >
-            <span>
-              {isMyTurn
-                ? gameState.turnPhase === 'draw'
-                  ? 'Sıra Sende: Taş Çek'
-                  : 'Sıra Sende: Aç / Taş At'
-                : `${playerNames[gameState.currentTurnSeat] || ''} oynuyor`}
+        <div
+          className={`flex items-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold shadow transition truncate max-w-[145px] sm:max-w-none ${
+            isMyTurn ? 'bg-amber-400 text-stone-950' : 'bg-white/10 text-stone-200'
+          }`}
+        >
+          <span className="truncate sm:hidden">
+            {isMyTurn
+              ? gameState.turnPhase === 'draw'
+                ? 'Taş Çek'
+                : 'Aç / At'
+              : `${playerNames[gameState.currentTurnSeat] || ''}`}
+          </span>
+          <span className="hidden sm:inline">
+            {isMyTurn
+              ? gameState.turnPhase === 'draw'
+                ? 'Sıra Sende: Taş Çek'
+                : 'Sıra Sende: Aç / Taş At'
+              : `${playerNames[gameState.currentTurnSeat] || ''} oynuyor`}
+          </span>
+          {remainingSec !== null && (
+            <span
+              className={`flex items-center gap-0.5 px-1 rounded-full text-[9px] sm:text-[10px] font-black shrink-0 ${
+                remainingSec <= 10 ? 'bg-rose-600 text-white animate-pulse' : 'bg-black/25'
+              }`}
+            >
+              <Clock className="w-2.5 h-2.5" />
+              {remainingSec}
             </span>
-            {remainingSec !== null && (
-              <span
-                className={`flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                  remainingSec <= 10 ? 'bg-rose-600 text-white animate-pulse' : 'bg-black/25'
-                }`}
-              >
-                <Clock className="w-2.5 h-2.5" />
-                {remainingSec}
-              </span>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <VoicePanel voice={voice} players={gameState.players} mySeat={mySeat} />
           <button
             type="button"
             onClick={onOpenScoreboard}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-100 text-xs font-semibold cursor-pointer transition"
+            className="flex items-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-100 text-xs font-semibold cursor-pointer transition"
             title="Yazboz / Skor Tablosu"
           >
             <ScrollText className="w-3.5 h-3.5 text-amber-300" />
@@ -214,9 +216,9 @@ export function GameTable({
             className="relative p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-100 cursor-pointer transition"
             title="Sohbet"
           >
-            <MessageCircle className="w-4 h-4" />
+            <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             {unreadChat > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
                 {unreadChat}
               </span>
             )}
@@ -224,10 +226,10 @@ export function GameTable({
           <button
             type="button"
             onClick={onToggleSfx}
-            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-100 cursor-pointer transition"
+            className="hidden min-[420px]:flex p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-stone-100 cursor-pointer transition"
             title={sfxMuted ? 'Ses efektlerini aç' : 'Ses efektlerini kapat'}
           >
-            {sfxMuted ? <VolumeX className="w-4 h-4 text-rose-300" /> : <Volume2 className="w-4 h-4" />}
+            {sfxMuted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-300" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
           </button>
           <button
             type="button"
@@ -243,17 +245,17 @@ export function GameTable({
             className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 cursor-pointer transition"
             title="Masadan ayrıl"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
       </header>
 
       {/* Event Toasts (top-right so top player badge stays unobstructed) */}
-      <div className="pointer-events-none fixed top-16 right-3 z-40 flex flex-col items-end gap-1.5 w-full max-w-xs px-1">
+      <div className="pointer-events-none fixed top-14 sm:top-16 right-2 sm:right-3 z-40 flex flex-col items-end gap-1.5 w-full max-w-[240px] sm:max-w-xs">
         {toasts.map((ev) => (
           <div
             key={ev.id}
-            className={`animate-toast-in px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-xl backdrop-blur-md border ${
+            className={`animate-toast-in px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold shadow-xl backdrop-blur-md border ${
               ev.type === 'penalty'
                 ? 'bg-rose-950/90 border-rose-400/60 text-rose-100'
                 : ev.type === 'open' || ev.type === 'swap' || ev.type === 'finish'
@@ -267,9 +269,9 @@ export function GameTable({
       </div>
 
       {/* Main Playing Area */}
-      <main className="flex-1 min-h-0 flex flex-col px-2 sm:px-4 pt-2 pb-1 gap-1.5 relative">
+      <main className="flex-1 min-h-0 flex flex-col px-1.5 sm:px-4 pt-1.5 sm:pt-2 pb-1 gap-1 sm:gap-1.5 relative">
         {/* Top Opponent Seat */}
-        <div className="shrink-0 flex justify-center items-center gap-4">
+        <div className="shrink-0 flex justify-center items-center">
           {topP && (
             <PlayerBadge
               player={topP}
@@ -285,9 +287,9 @@ export function GameTable({
         </div>
 
         {/* Middle Row: Left Player | Center Table (Deck + Melds) | Right Player */}
-        <div className="flex-1 min-h-0 grid grid-cols-[auto_1fr_auto] items-stretch gap-2 sm:gap-3">
+        <div className="flex-1 min-h-0 grid grid-cols-[58px_1fr_58px] sm:grid-cols-[118px_1fr_118px] items-stretch gap-1 sm:gap-3">
           {/* Left Opponent + Drawable Discard */}
-          <div className="flex flex-col items-center justify-center gap-2 min-w-[78px] sm:min-w-[116px]">
+          <div className="flex flex-col items-center justify-center gap-1.5 sm:gap-2">
             {leftP && (
               <>
                 <PlayerBadge
@@ -297,9 +299,10 @@ export function GameTable({
                   voicePeer={voice.peers.find((v) => v.seat === leftP.seat)}
                   isPairsMode={gameState.settings.mode === 'pairs'}
                   okeyDef={gameState.okeyDef}
+                  compactMobile
                 />
-                <div className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] font-semibold text-emerald-200/70">Sol Taş</span>
+                <div className="flex flex-col items-center gap-0.5">
+                  <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-200/70">Sol</span>
                   {leftP.lastDiscard ? (
                     <div className="relative">
                       <TileView
@@ -311,13 +314,13 @@ export function GameTable({
                         title={canTakeLeftDiscard ? 'Yandan al (elini açmak zorundasın!)' : undefined}
                       />
                       {canTakeLeftDiscard && (
-                        <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-emerald-400 text-stone-950 text-[9px] font-black whitespace-nowrap shadow">
+                        <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 px-1 py-0.5 rounded bg-emerald-400 text-stone-950 text-[8px] sm:text-[9px] font-black whitespace-nowrap shadow">
                           AL
                         </span>
                       )}
                     </div>
                   ) : (
-                    <div className="w-8 h-11 rounded-[5px] border border-dashed border-white/20 bg-black/20" />
+                    <div className="w-7 h-10 sm:w-8 sm:h-11 rounded-[5px] border border-dashed border-white/20 bg-black/20" />
                   )}
                 </div>
               </>
@@ -325,19 +328,18 @@ export function GameTable({
           </div>
 
           {/* Center Area: Deck/Indicator bar + Opened Melds Board */}
-          <div className="min-h-0 flex flex-col gap-2 rounded-2xl bg-black/20 border border-emerald-300/15 p-2 sm:p-3 overflow-hidden">
+          <div className="min-h-0 flex flex-col gap-1.5 sm:gap-2 rounded-2xl bg-black/20 border border-emerald-300/15 p-1.5 sm:p-3 overflow-hidden">
             {/* Deck & Gösterge Strip */}
-            <div className="shrink-0 flex flex-wrap items-center justify-center gap-3 sm:gap-5 pb-2 border-b border-white/10">
-              {/* Indicator (Gösterge) */}
+            <div className="shrink-0 flex flex-wrap items-center justify-center gap-2 sm:gap-5 pb-1.5 sm:pb-2 border-b border-white/10">
               {gameState.indicator && (
-                <div className="flex items-center gap-1.5">
-                  <div className="text-right">
-                    <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-200/70">Gösterge</div>
-                    <div className="text-[10px] font-bold text-amber-300">
-                      Okey: {gameState.okeyDef?.number}
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <div className="text-right leading-tight">
+                    <div className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-emerald-200/70">Gösterge</div>
+                    <div className="text-[9px] sm:text-[10px] font-bold text-amber-300">
+                      Ok: {gameState.okeyDef?.number}
                     </div>
                   </div>
-                  <TileView tile={gameState.indicator} okeyDef={null} size="sm" />
+                  <TileView tile={gameState.indicator} okeyDef={null} size="xs" />
                 </div>
               )}
 
@@ -346,30 +348,28 @@ export function GameTable({
                 type="button"
                 onClick={canDrawDeck ? onDrawDeck : undefined}
                 disabled={!canDrawDeck}
-                className={`relative flex items-center gap-2 px-3 py-1.5 rounded-xl transition ${
+                className={`relative flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl transition ${
                   canDrawDeck
                     ? 'bg-emerald-500/25 hover:bg-emerald-500/40 ring-2 ring-amber-400 cursor-pointer shadow-lg animate-pulse'
                     : 'bg-black/25 opacity-85 cursor-default'
                 }`}
-                title={canDrawDeck ? 'Ortadan taş çek' : undefined}
               >
-                <div className="okey-tile-back w-7 h-10 rounded-[5px] flex items-center justify-center font-display font-black text-xs text-stone-700">
+                <div className="okey-tile-back w-6 h-8 sm:w-7 sm:h-10 rounded-[4px] sm:rounded-[5px] flex items-center justify-center font-display font-black text-[10px] sm:text-xs text-stone-700">
                   {gameState.drawPileCount}
                 </div>
-                <div className="text-left">
-                  <div className="text-[11px] font-black text-white">
-                    {canDrawDeck ? 'Taş Çek!' : 'Orta Deste'}
+                <div className="text-left leading-tight">
+                  <div className="text-[10px] sm:text-[11px] font-black text-white">
+                    {canDrawDeck ? 'Çek!' : 'Deste'}
                   </div>
-                  <div className="text-[10px] text-emerald-200/80">{gameState.drawPileCount} taş kaldı</div>
+                  <div className="hidden sm:block text-[10px] text-emerald-200/80">{gameState.drawPileCount} taş kaldı</div>
                 </div>
               </button>
 
               {/* Required Opening Bar */}
-              <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-black/30 border border-white/10 text-[11px]">
-                <span className="text-stone-400">Baraj:</span>
+              <div className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-0.5 sm:py-1 rounded-xl bg-black/30 border border-white/10 text-[9px] sm:text-[11px]">
                 <span className="font-black text-amber-300">{gameState.requiredNormalPoints}p</span>
                 <span className="text-white/20">|</span>
-                <span className="font-black text-sky-300">{gameState.requiredPairCount} Çift</span>
+                <span className="font-black text-sky-300">{gameState.requiredPairCount}Ç</span>
               </div>
             </div>
 
@@ -395,8 +395,8 @@ export function GameTable({
             </div>
           </div>
 
-          {/* Right Opponent + My Last Discard */}
-          <div className="flex flex-col items-center justify-center gap-2 min-w-[78px] sm:min-w-[116px]">
+          {/* Right Opponent + Discard Drop Zone (works with touch drag!) */}
+          <div className="flex flex-col items-center justify-center gap-1.5 sm:gap-2">
             {rightP && (
               <>
                 <PlayerBadge
@@ -406,46 +406,31 @@ export function GameTable({
                   voicePeer={voice.peers.find((v) => v.seat === rightP.seat)}
                   isPairsMode={gameState.settings.mode === 'pairs'}
                   okeyDef={gameState.okeyDef}
+                  compactMobile
                 />
                 <div
-                  onDragOver={(e) => {
-                    if (!canDiscardNow) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    if (!discardDragOver) setDiscardDragOver(true);
-                  }}
-                  onDragLeave={() => {
-                    if (discardDragOver) setDiscardDragOver(false);
-                  }}
-                  onDrop={(e) => {
-                    setDiscardDragOver(false);
-                    if (!canDiscardNow) return;
-                    e.preventDefault();
-                    const tileId = e.dataTransfer.getData('application/x-okey-tile');
-                    if (tileId) handleSafeDiscardFromTable(tileId);
-                  }}
+                  data-discard-zone="true"
                   onClick={() => {
                     if (canDiscardNow && selectedTileId) {
                       handleSafeDiscardFromTable(selectedTileId);
                     }
                   }}
-                  className={`flex flex-col items-center gap-1.5 px-3 py-2.5 rounded-2xl border-2 border-dashed transition ${
+                  className={`flex flex-col items-center gap-1 px-1.5 sm:px-3 py-1.5 sm:py-2.5 rounded-xl sm:rounded-2xl border-2 border-dashed transition ${
                     discardDragOver
-                      ? 'border-amber-300 bg-amber-400/25 scale-105 shadow-[0_0_24px_rgba(251,191,36,0.45)]'
+                      ? 'border-amber-300 bg-amber-400/30 scale-105 shadow-[0_0_24px_rgba(251,191,36,0.5)]'
                       : canDiscardNow
                         ? 'border-amber-400/70 bg-amber-500/10 hover:bg-amber-500/20 cursor-pointer'
                         : 'border-transparent'
                   }`}
-                  title={canDiscardNow ? 'Taş atmak için buraya sürükle veya tıkla' : undefined}
                 >
-                  <span className={`text-[10px] font-bold whitespace-nowrap ${canDiscardNow ? 'text-amber-300' : 'text-amber-200/70'}`}>
-                    {discardDragOver ? 'Bırak & At!' : canDiscardNow ? 'Buraya At' : 'Attığın'}
+                  <span className={`text-[9px] sm:text-[10px] font-bold whitespace-nowrap ${canDiscardNow ? 'text-amber-300' : 'text-amber-200/70'}`}>
+                    {discardDragOver ? 'Bırak!' : canDiscardNow ? 'At' : 'Attığın'}
                   </span>
                   {me.lastDiscard ? (
                     <TileView tile={me.lastDiscard} okeyDef={gameState.okeyDef} size="sm" />
                   ) : (
                     <div
-                      className={`w-9 h-12 rounded-[6px] border-2 border-dashed flex items-center justify-center text-[9px] font-bold text-center leading-tight px-0.5 ${
+                      className={`w-7 h-10 sm:w-9 sm:h-12 rounded-[5px] sm:rounded-[6px] border-2 border-dashed flex items-center justify-center text-[8px] sm:text-[9px] font-bold ${
                         canDiscardNow
                           ? 'border-amber-400/70 bg-amber-400/10 text-amber-200'
                           : 'border-white/20 bg-black/20 text-transparent'
@@ -461,21 +446,21 @@ export function GameTable({
         </div>
       </main>
 
-      {/* Bottom: Player's own status strip + Wooden Rack */}
-      <footer className="shrink-0 bg-gradient-to-t from-black/55 via-black/25 to-transparent pt-1">
-        <div className="max-w-[820px] mx-auto px-3 mb-1 flex items-center justify-between text-[11px]">
-          <div className="flex items-center gap-2">
+      {/* Bottom: Player's own status strip + Fluid Wooden Rack */}
+      <footer className="shrink-0 bg-gradient-to-t from-black/55 via-black/25 to-transparent pt-0.5 sm:pt-1">
+        <div className="max-w-[820px] mx-auto px-2 sm:px-3 mb-0.5 sm:mb-1 flex items-center justify-between text-[10px] sm:text-[11px]">
+          <div className="flex items-center gap-1.5 min-w-0">
             <div
-              className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-white text-[10px] ${
+              className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center font-bold text-white text-[9px] sm:text-[10px] shrink-0 ${
                 voice.speakingSeats.has(mySeat) ? 'speaking-ring ring-2 ring-emerald-400' : ''
               }`}
               style={{ backgroundColor: me.avatarColor }}
             >
               {me.name.slice(0, 1).toUpperCase()}
             </div>
-            <span className="font-bold text-white">{me.name}</span>
+            <span className="font-bold text-white truncate">{me.name}</span>
             <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+              className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold shrink-0 ${
                 me.openType === 'none'
                   ? 'bg-white/10 text-stone-300'
                   : me.openType === 'pairs'
@@ -486,16 +471,16 @@ export function GameTable({
               {me.openType === 'none'
                 ? 'Açmadı'
                 : me.openType === 'pairs'
-                  ? `${me.openedPairCount} Çift Açtı`
-                  : `${me.openedPoints}p Açtı`}
+                  ? `${me.openedPairCount} Çift`
+                  : `${me.openedPoints}p`}
             </span>
             {me.roundPenalty > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200 font-bold">
-                Ceza: +{me.roundPenalty}
+              <span className="px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200 font-bold shrink-0">
+                +{me.roundPenalty}
               </span>
             )}
           </div>
-          <div className="text-amber-300 font-display font-black">Skor: {me.totalScore}</div>
+          <div className="text-amber-300 font-display font-black shrink-0">Skor: {me.totalScore}</div>
         </div>
 
         <Rack
@@ -518,6 +503,7 @@ export function GameTable({
           onAddPair={onAddPair}
           onDiscard={onDiscard}
           onUndo={onUndo}
+          onDiscardHoverChange={setDiscardDragOver}
         />
       </footer>
     </div>
@@ -533,6 +519,7 @@ function PlayerBadge({
   isPartner,
   okeyDef,
   showLastDiscard,
+  compactMobile = false,
 }: {
   player: PlayerPublicInfo;
   isTurn: boolean;
@@ -542,10 +529,11 @@ function PlayerBadge({
   isPartner?: boolean;
   okeyDef: ClientGameState['okeyDef'];
   showLastDiscard?: boolean;
+  compactMobile?: boolean;
 }) {
   return (
     <div
-      className={`flex items-center gap-2 rounded-2xl px-2.5 py-1.5 border backdrop-blur-md transition max-w-[175px] ${
+      className={`flex items-center ${compactMobile ? 'flex-col sm:flex-row text-center sm:text-left px-1.5 sm:px-2.5 py-1.5 gap-1 sm:gap-2 w-full sm:w-auto' : 'gap-2 px-2.5 py-1.5'} rounded-2xl border backdrop-blur-md transition max-w-[180px] ${
         isTurn
           ? 'bg-amber-500/25 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.3)]'
           : 'bg-black/40 border-white/15'
@@ -553,12 +541,12 @@ function PlayerBadge({
     >
       <div className="relative shrink-0">
         <div
-          className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white text-xs shadow ${
+          className={`${compactMobile ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-8 h-8'} rounded-full flex items-center justify-center font-bold text-white text-xs shadow ${
             speaking ? 'speaking-ring ring-2 ring-emerald-400' : ''
           }`}
           style={{ backgroundColor: player.avatarColor }}
         >
-          {player.isBot ? <Bot className="w-4 h-4" /> : player.name.slice(0, 1).toUpperCase()}
+          {player.isBot ? <Bot className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : player.name.slice(0, 1).toUpperCase()}
         </div>
         {voicePeer?.joined && voicePeer.muted && (
           <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-rose-600 flex items-center justify-center ring-1 ring-black">
@@ -567,38 +555,42 @@ function PlayerBadge({
         )}
       </div>
 
-      <div className="min-w-0 leading-tight">
-        <div className="flex items-center gap-1">
-          <span className="text-xs font-bold text-white truncate">{player.name}</span>
+      <div className="min-w-0 leading-tight w-full sm:w-auto">
+        <div className={`flex items-center gap-1 ${compactMobile ? 'justify-center sm:justify-start' : ''}`}>
+          <span className="text-[10px] sm:text-xs font-bold text-white truncate max-w-[52px] sm:max-w-[92px]">
+            {compactMobile ? player.name.split(' ')[0] : player.name}
+          </span>
           {isPairsMode && isPartner && (
             <span className="text-[8px] font-black uppercase px-1 rounded bg-sky-500/30 text-sky-200">Eş</span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-emerald-200/80">
-          <span>{player.tileCount} taş</span>
-          <span>•</span>
-          <span className="text-amber-300 font-bold">{player.totalScore}p</span>
+        <div className={`flex items-center gap-1 text-[9px] sm:text-[10px] text-emerald-200/80 ${compactMobile ? 'justify-center sm:justify-start' : ''}`}>
+          <span>{player.tileCount}t</span>
+          <span className="hidden sm:inline">•</span>
+          <span className="text-amber-300 font-bold hidden sm:inline">{player.totalScore}p</span>
         </div>
-        <div className="flex items-center gap-1 mt-0.5">
-          {player.openType !== 'none' && (
-            <span
-              className={`text-[9px] font-bold px-1 rounded ${
-                player.openType === 'pairs' ? 'bg-sky-500/30 text-sky-200' : 'bg-emerald-500/30 text-emerald-200'
-              }`}
-            >
-              {player.openType === 'pairs' ? `${player.openedPairCount} çift` : `${player.openedPoints}p`}
-            </span>
-          )}
-          {player.roundPenalty > 0 && (
-            <span className="text-[9px] font-bold px-1 rounded bg-rose-500/30 text-rose-200">
-              +{player.roundPenalty}
-            </span>
-          )}
-        </div>
+        {(player.openType !== 'none' || player.roundPenalty > 0) && (
+          <div className={`flex flex-wrap items-center gap-0.5 mt-0.5 ${compactMobile ? 'justify-center sm:justify-start' : ''}`}>
+            {player.openType !== 'none' && (
+              <span
+                className={`text-[8px] sm:text-[9px] font-bold px-1 rounded ${
+                  player.openType === 'pairs' ? 'bg-sky-500/30 text-sky-200' : 'bg-emerald-500/30 text-emerald-200'
+                }`}
+              >
+                {player.openType === 'pairs' ? `${player.openedPairCount}ç` : `${player.openedPoints}p`}
+              </span>
+            )}
+            {player.roundPenalty > 0 && (
+              <span className="text-[8px] sm:text-[9px] font-bold px-1 rounded bg-rose-500/30 text-rose-200">
+                +{player.roundPenalty}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {showLastDiscard && player.lastDiscard && (
-        <div className="ml-1 shrink-0">
+        <div className="ml-0.5 shrink-0">
           <TileView tile={player.lastDiscard} okeyDef={okeyDef} size="xs" />
         </div>
       )}

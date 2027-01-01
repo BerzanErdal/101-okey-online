@@ -20,7 +20,12 @@ export function scheduleBotTurn(room: Room, controller: GameController) {
   }, 650 + Math.floor(Math.random() * 450));
 }
 
-async function runBotTurn(room: Room, controller: GameController) {
+export async function runBotTurn(
+  room: Room,
+  controller: GameController,
+  options?: { instant?: boolean }
+) {
+  const delay = (ms: number) => (options?.instant ? Promise.resolve() : sleep(ms));
   if (room.phase !== 'playing' || !room.okeyDef) return;
   const seat = room.currentTurnSeat;
   const bot = room.players[seat];
@@ -46,7 +51,7 @@ async function runBotTurn(room: Room, controller: GameController) {
         const drawRes = controller.drawFromDiscard(room, seat);
         if (drawRes.ok) {
           drewFromDiscard = true;
-          await sleep(550);
+          await delay(550);
           if (room.phase !== 'playing' || room.currentTurnSeat !== seat) return;
           const openRes = controller.openHand(
             room,
@@ -66,7 +71,7 @@ async function runBotTurn(room: Room, controller: GameController) {
       controller.drawFromDeck(room, seat);
       if (room.phase !== 'playing' || room.currentTurnSeat !== seat) return;
     }
-    await sleep(600);
+    await delay(600);
     if (room.phase !== 'playing' || room.currentTurnSeat !== seat) return;
   }
 
@@ -84,7 +89,7 @@ async function runBotTurn(room: Room, controller: GameController) {
         'normal',
         bestNormal.melds.map((m) => m.usedIds)
       );
-      await sleep(700);
+      await delay(700);
       if (room.phase !== 'playing' || room.currentTurnSeat !== seat) return;
     } else if (canPairsOpen && pairs.length >= req.requiredPairs + 1) {
       controller.openHand(
@@ -93,7 +98,7 @@ async function runBotTurn(room: Room, controller: GameController) {
         'pairs',
         pairs.map((p) => p.usedIds)
       );
-      await sleep(700);
+      await delay(700);
       if (room.phase !== 'playing' || room.currentTurnSeat !== seat) return;
     }
   }
@@ -114,7 +119,7 @@ async function runBotTurn(room: Room, controller: GameController) {
           const res = controller.swapOkey(room, seat, playable.swapMeldIds[0], tile.id);
           if (res.ok) {
             didAction = true;
-            await sleep(500);
+            await delay(500);
             break;
           }
         }
@@ -130,7 +135,7 @@ async function runBotTurn(room: Room, controller: GameController) {
               const res = controller.addMeldAfterOpen(room, seat, m.usedIds, false);
               if (res.ok) {
                 didAction = true;
-                await sleep(500);
+                await delay(500);
                 break;
               }
             }
@@ -161,7 +166,7 @@ async function runBotTurn(room: Room, controller: GameController) {
           const res = controller.islemeTile(room, seat, playable.islemeMeldIds[0], tile.id);
           if (res.ok) {
             didAction = true;
-            await sleep(450);
+            await delay(450);
             break;
           }
         }

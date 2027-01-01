@@ -464,7 +464,11 @@ export function applySwapOkeyInMeld(
       return { valid: false, error: 'Bu taş bu serideki okeyin yerini tutmuyor.' };
     }
   } else {
-    // group
+    // group: in official 101 Okey, swapping an Okey from a 3-tile group is ambiguous and NOT allowed
+    // directly; the group must first be extended to 4 tiles via işleme so the Okey's color is fixed.
+    if (meld.tiles.length !== 4) {
+      return { valid: false, error: '3 taşlı gruptan doğrudan okey alınamaz; önce grubu 4 taşa tamamlayın.' };
+    }
     const groupNum = meld.assignments[0].number;
     const fixedColors = new Set(meld.assignments.filter((a) => !a.isOkeyWildcard).map((a) => a.color));
     if (eff.number !== groupNum || fixedColors.has(eff.color)) {

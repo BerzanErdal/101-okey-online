@@ -200,8 +200,15 @@ describe('İşleme, Okey Swap & İşlek Detection', () => {
     expect(swapRes.updatedMeld?.assignments.every((a) => !a.isOkeyWildcard)).toBe(true);
 
     const g = validateGroup([t('black', 10), t('blue', 10), t('red', 5)], OKEY_RED_5);
-    const groupMeld: Meld = { id: 'm3', type: 'group', tiles: g.orderedTiles, assignments: g.assignments, points: g.points, ownerSeat: 1 };
-    const gSwap = applySwapOkeyInMeld(groupMeld, t('yellow', 10), OKEY_RED_5);
+    const group3: Meld = { id: 'm3', type: 'group', tiles: g.orderedTiles, assignments: g.assignments, points: g.points, ownerSeat: 1 };
+    // Official 101 rule: 3-tile group swap is rejected (ambiguous missing color)
+    expect(applySwapOkeyInMeld(group3, t('yellow', 10), OKEY_RED_5).valid).toBe(false);
+
+    // Extend to 4 tiles first via işleme, THEN swap the 4th color for the Okey
+    const extended = applyAddTileToMeld(group3, t('red', 10), OKEY_RED_5);
+    expect(extended.valid).toBe(true);
+    expect(extended.updatedMeld?.tiles).toHaveLength(4);
+    const gSwap = applySwapOkeyInMeld(extended.updatedMeld!, t('yellow', 10), OKEY_RED_5);
     expect(gSwap.valid).toBe(true);
     expect(isOkeyTile(gSwap.okeyTile!, OKEY_RED_5)).toBe(true);
   });

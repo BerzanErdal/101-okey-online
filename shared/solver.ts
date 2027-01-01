@@ -473,7 +473,7 @@ export function getPlayableMeldsForTile(
       if (m.type === 'run') {
         const match = m.assignments.some((a) => a.isOkeyWildcard && a.color === eff.color && a.number === eff.number);
         if (match) swapMeldIds.push(m.id);
-      } else {
+      } else if (m.tiles.length === 4) {
         const num = m.assignments[0].number;
         const fixedColors = new Set(m.assignments.filter((a) => !a.isOkeyWildcard).map((a) => a.color));
         if (eff.number === num && !fixedColors.has(eff.color)) {

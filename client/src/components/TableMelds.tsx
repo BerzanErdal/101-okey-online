@@ -40,7 +40,7 @@ export function TableMelds({
       if (meld.type === 'run') {
         const match = meld.assignments.some((a) => a.isOkeyWildcard && a.color === eff.color && a.number === eff.number);
         if (match) return 'swap';
-      } else {
+      } else if (meld.tiles.length === 4) {
         const num = meld.assignments[0].number;
         const fixedColors = new Set(meld.assignments.filter((a) => !a.isOkeyWildcard).map((a) => a.color));
         if (eff.number === num && !fixedColors.has(eff.color)) return 'swap';

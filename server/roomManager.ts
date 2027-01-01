@@ -40,6 +40,7 @@ export interface PlayerSlot {
 }
 
 export interface TurnSnapshot {
+  turnPhase: TurnPhase;
   hand: Tile[];
   tableMelds: Meld[];
   discardsBySeat: Tile[][];
