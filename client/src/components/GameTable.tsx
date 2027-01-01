@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Bot,
@@ -12,7 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ClientGameState, GameEvent, PlayerPublicInfo } from '@shared/types';
+import type { ClientGameState, GameEvent, PlayerPublicInfo, Tile as TileType } from '@shared/types';
 import { isOkeyTile, isTilePlayableOnTable } from '@shared/rules';
 import type { UseVoiceChatResult } from '../hooks/useVoiceChat';
 import { TileView } from './Tile';
@@ -70,6 +71,36 @@ export function GameTable({
   const [copiedCode, setCopiedCode] = useState(false);
   const [discardDragOver, setDiscardDragOver] = useState(false);
 
+  // Drag-to-draw & fly-in animation state
+  const preferredDropSlotRef = useRef<number | null>(null);
+  const deckBtnRef = useRef<HTMLButtonElement | null>(null);
+  const leftDiscardRef = useRef<HTMLDivElement | null>(null);
+  const drawPointerRef = useRef<{
+    pointerId: number;
+    source: 'deck' | 'discard';
+    tile?: TileType;
+    startX: number;
+    startY: number;
+    dragging: boolean;
+  } | null>(null);
+  const [drawDrag, setDrawDrag] = useState<{
+    source: 'deck' | 'discard';
+    tile?: TileType;
+    x: number;
+    y: number;
+    overRack: boolean;
+    overSlot: number | null;
+  } | null>(null);
+  const [flyAnim, setFlyAnim] = useState<{
+    source: 'deck' | 'discard';
+    tile?: TileType;
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+    active: boolean;
+  } | null>(null);
+
   const mySeat = gameState.mySeat;
   const isMyTurn = gameState.currentTurnSeat === mySeat;
   const me = gameState.players.find((p) => p.seat === mySeat)!;
@@ -122,6 +153,105 @@ export function GameTable({
 
   const canDrawDeck = isMyTurn && gameState.turnPhase === 'draw' && gameState.drawPileCount > 0;
   const canDiscardNow = isMyTurn && gameState.turnPhase === 'play';
+
+  const onDrawDeckRef = useRef(onDrawDeck);
+  onDrawDeckRef.current = onDrawDeck;
+  const onDrawDiscardRef = useRef(onDrawDiscard);
+  onDrawDiscardRef.current = onDrawDiscard;
+
+  const triggerFlyToRack = (source: 'deck' | 'discard', originEl: HTMLElement | null, tile?: TileType) => {
+    const rackEl = document.querySelector('[data-rack-container="true"]');
+    if (!originEl || !rackEl) return;
+    const fromRect = originEl.getBoundingClientRect();
+    const toRect = rackEl.getBoundingClientRect();
+    setFlyAnim({
+      source,
+      tile,
+      fromX: fromRect.left + fromRect.width / 2,
+      fromY: fromRect.top + fromRect.height / 2,
+      toX: toRect.left + toRect.width * 0.72,
+      toY: toRect.top + toRect.height * 0.35,
+      active: false,
+    });
+    window.requestAnimationFrame(() => {
+      setFlyAnim((cur) => (cur ? { ...cur, active: true } : null));
+    });
+    window.setTimeout(() => setFlyAnim(null), 340);
+  };
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const dp = drawPointerRef.current;
+      if (!dp || e.pointerId !== dp.pointerId) return;
+      const dist = Math.hypot(e.clientX - dp.startX, e.clientY - dp.startY);
+      if (!dp.dragging && dist < 10) return;
+      dp.dragging = true;
+
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
+      const rackEl = el?.closest('[data-rack-container="true"]');
+      const overSlot = slotEl ? Number(slotEl.dataset.rackSlot) : null;
+      setDrawDrag({
+        source: dp.source,
+        tile: dp.tile,
+        x: e.clientX,
+        y: e.clientY,
+        overRack: Boolean(rackEl || slotEl),
+        overSlot: overSlot !== null && !Number.isNaN(overSlot) ? overSlot : null,
+      });
+    };
+
+    const onUp = (e: PointerEvent) => {
+      const dp = drawPointerRef.current;
+      if (!dp || e.pointerId !== dp.pointerId) return;
+      drawPointerRef.current = null;
+
+      if (dp.dragging) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const slotEl = el?.closest('[data-rack-slot]') as HTMLElement | null;
+        const rackEl = el?.closest('[data-rack-container="true"]');
+        if (rackEl || slotEl) {
+          const slotIdx = slotEl ? Number(slotEl.dataset.rackSlot) : NaN;
+          preferredDropSlotRef.current = !Number.isNaN(slotIdx) ? slotIdx : null;
+          if (dp.source === 'deck') onDrawDeckRef.current();
+          else onDrawDiscardRef.current();
+        }
+        setDrawDrag(null);
+      } else {
+        // Quick tap/click -> fly-in animation straight from source into rack!
+        if (dp.source === 'deck') {
+          triggerFlyToRack('deck', deckBtnRef.current);
+          onDrawDeckRef.current();
+        } else {
+          triggerFlyToRack('discard', leftDiscardRef.current, dp.tile);
+          onDrawDiscardRef.current();
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, []);
+
+  const startDrawPointer = (source: 'deck' | 'discard', e: React.PointerEvent, tile?: TileType) => {
+    if (source === 'deck' && !canDrawDeck) return;
+    if (source === 'discard' && !canTakeLeftDiscard) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    drawPointerRef.current = {
+      pointerId: e.pointerId,
+      source,
+      tile,
+      startX: e.clientX,
+      startY: e.clientY,
+      dragging: false,
+    };
+  };
 
   const handleSafeDiscardFromTable = (tileId: string) => {
     const tile = gameState.myHand.find((t) => t.id === tileId);
@@ -304,17 +434,24 @@ export function GameTable({
                 <div className="flex flex-col items-center gap-0.5">
                   <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-200/70">Sol</span>
                   {leftP.lastDiscard ? (
-                    <div className="relative">
+                    <div
+                      ref={leftDiscardRef}
+                      style={{ touchAction: canTakeLeftDiscard ? 'none' : 'auto' }}
+                      onPointerDown={(e) => startDrawPointer('discard', e, leftP.lastDiscard!)}
+                      className={`relative ${canTakeLeftDiscard ? 'cursor-grab active:cursor-grabbing' : ''} ${
+                        drawDrag?.source === 'discard' ? 'opacity-30 scale-90' : ''
+                      }`}
+                    >
                       <TileView
                         tile={leftP.lastDiscard}
                         okeyDef={gameState.okeyDef}
                         size="sm"
                         highlight={canTakeLeftDiscard ? 'required' : 'none'}
-                        onClick={canTakeLeftDiscard ? onDrawDiscard : undefined}
-                        title={canTakeLeftDiscard ? 'Yandan al (elini açmak zorundasın!)' : undefined}
+                        title={canTakeLeftDiscard ? 'Sürükle veya dokun: yandan al (elini açmak zorundasın!)' : undefined}
+                        className="pointer-events-none"
                       />
                       {canTakeLeftDiscard && (
-                        <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 px-1 py-0.5 rounded bg-emerald-400 text-stone-950 text-[8px] sm:text-[9px] font-black whitespace-nowrap shadow">
+                        <span className="pointer-events-none absolute -bottom-3.5 left-1/2 -translate-x-1/2 px-1 py-0.5 rounded bg-emerald-400 text-stone-950 text-[8px] sm:text-[9px] font-black whitespace-nowrap shadow">
                           AL
                         </span>
                       )}
@@ -343,25 +480,30 @@ export function GameTable({
                 </div>
               )}
 
-              {/* Draw Pile */}
+              {/* Draw Pile — tap OR drag onto any rack slot! */}
               <button
+                ref={deckBtnRef}
                 type="button"
-                onClick={canDrawDeck ? onDrawDeck : undefined}
                 disabled={!canDrawDeck}
-                className={`relative flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl transition ${
+                style={{ touchAction: canDrawDeck ? 'none' : 'auto' }}
+                onPointerDown={(e) => startDrawPointer('deck', e)}
+                className={`relative flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl transition select-none ${
                   canDrawDeck
-                    ? 'bg-emerald-500/25 hover:bg-emerald-500/40 ring-2 ring-amber-400 cursor-pointer shadow-lg animate-pulse'
+                    ? 'bg-emerald-500/25 hover:bg-emerald-500/40 ring-2 ring-amber-400 cursor-grab active:cursor-grabbing shadow-lg animate-pulse'
                     : 'bg-black/25 opacity-85 cursor-default'
-                }`}
+                } ${drawDrag?.source === 'deck' ? 'scale-95 opacity-75' : ''}`}
+                title={canDrawDeck ? 'Dokun veya ıstakaya sürükle!' : undefined}
               >
-                <div className="okey-tile-back w-6 h-8 sm:w-7 sm:h-10 rounded-[4px] sm:rounded-[5px] flex items-center justify-center font-display font-black text-[10px] sm:text-xs text-stone-700">
+                <div className="okey-tile-back w-6 h-8 sm:w-7 sm:h-10 rounded-[4px] sm:rounded-[5px] flex items-center justify-center font-display font-black text-[10px] sm:text-xs text-stone-700 pointer-events-none">
                   {gameState.drawPileCount}
                 </div>
-                <div className="text-left leading-tight">
+                <div className="text-left leading-tight pointer-events-none">
                   <div className="text-[10px] sm:text-[11px] font-black text-white">
                     {canDrawDeck ? 'Çek!' : 'Deste'}
                   </div>
-                  <div className="hidden sm:block text-[10px] text-emerald-200/80">{gameState.drawPileCount} taş kaldı</div>
+                  <div className="hidden sm:block text-[10px] text-emerald-200/80">
+                    {canDrawDeck ? 'Dokun / Sürükle' : `${gameState.drawPileCount} taş kaldı`}
+                  </div>
                 </div>
               </button>
 
@@ -504,8 +646,66 @@ export function GameTable({
           onDiscard={onDiscard}
           onUndo={onUndo}
           onDiscardHoverChange={setDiscardDragOver}
+          preferredDropSlotRef={preferredDropSlotRef}
+          drawDragOverRack={Boolean(drawDrag?.overRack)}
+          drawDragOverSlot={drawDrag?.overSlot ?? null}
         />
       </footer>
+
+      {/* Floating drag-to-draw ghost tile */}
+      {drawDrag &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[9999] drop-shadow-2xl transition-transform duration-75"
+            style={{
+              left: drawDrag.x,
+              top: drawDrag.y,
+              transform: `translate(-50%, -50%) scale(${drawDrag.overRack ? 1.15 : 1.05}) rotate(-4deg)`,
+            }}
+          >
+            {drawDrag.source === 'discard' && drawDrag.tile ? (
+              <TileView
+                tile={drawDrag.tile}
+                okeyDef={gameState.okeyDef}
+                size="md"
+                highlight={drawDrag.overRack ? 'required' : 'none'}
+              />
+            ) : (
+              <div
+                className={`okey-tile-back w-11 h-[60px] rounded-[7px] flex items-center justify-center font-display font-black text-sm text-stone-700 ${
+                  drawDrag.overRack ? 'ring-2 ring-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.6)]' : 'ring-2 ring-amber-300'
+                }`}
+              >
+                ★
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
+
+      {/* Smooth tap-to-draw flying tile animation */}
+      {flyAnim &&
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-[9998] drop-shadow-2xl"
+            style={{
+              left: flyAnim.active ? flyAnim.toX : flyAnim.fromX,
+              top: flyAnim.active ? flyAnim.toY : flyAnim.fromY,
+              transform: `translate(-50%, -50%) scale(${flyAnim.active ? 0.92 : 1.12}) rotate(${flyAnim.active ? '0deg' : '-8deg'})`,
+              opacity: flyAnim.active ? 0.35 : 1,
+              transition: 'left 300ms cubic-bezier(0.22, 1, 0.36, 1), top 300ms cubic-bezier(0.22, 1, 0.36, 1), transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease-out',
+            }}
+          >
+            {flyAnim.source === 'discard' && flyAnim.tile ? (
+              <TileView tile={flyAnim.tile} okeyDef={gameState.okeyDef} size="md" highlight="required" />
+            ) : (
+              <div className="okey-tile-back w-11 h-[60px] rounded-[7px] flex items-center justify-center font-display font-black text-sm text-stone-700 ring-2 ring-amber-300">
+                ★
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -38,6 +38,9 @@ interface RackProps {
   onDiscard: (tileId: string) => void;
   onUndo: () => void;
   onDiscardHoverChange?: (hovering: boolean) => void;
+  preferredDropSlotRef?: React.MutableRefObject<number | null>;
+  drawDragOverRack?: boolean;
+  drawDragOverSlot?: number | null;
 }
 
 /** Extracts contiguous horizontal tile runs on the 2×14 rack */
@@ -184,8 +187,13 @@ export function Rack({
   onDiscard,
   onUndo,
   onDiscardHoverChange,
+  preferredDropSlotRef,
+  drawDragOverRack = false,
+  drawDragOverSlot = null,
 }: RackProps) {
   const [slots, setSlots] = useState<(Tile | null)[]>(() => Array(SLOT_COUNT).fill(null));
+  const [newlyAddedIds, setNewlyAddedIds] = useState<Set<string>>(new Set());
+  const prevHandIdsRef = useRef<Set<string> | null>(null);
   const [dragState, setDragState] = useState<{
     indices: number[];
     tiles: Tile[];
@@ -215,8 +223,46 @@ export function Rack({
     dragging: boolean;
   } | null>(null);
 
-  // Sync server hand with local 28-slot arrangement (preserving user order)
+  // Sync server hand with local 28-slot arrangement (preserving user order, placing drawn tiles at preferred slot)
   useEffect(() => {
+    const prevIds = prevHandIdsRef.current;
+    const incomingIds = new Set(hand.map((t) => t.id));
+    const addedIds: string[] = [];
+    if (prevIds !== null) {
+      for (const t of hand) {
+        if (!prevIds.has(t.id)) addedIds.push(t.id);
+      }
+    }
+    prevHandIdsRef.current = incomingIds;
+
+    if (addedIds.length > 0 && addedIds.length <= 2) {
+      setNewlyAddedIds((cur) => {
+        const next = new Set(cur);
+        for (const id of addedIds) next.add(id);
+        return next;
+      });
+      const timer = window.setTimeout(() => {
+        setNewlyAddedIds((cur) => {
+          const next = new Set(cur);
+          for (const id of addedIds) next.delete(id);
+          return next;
+        });
+      }, 650);
+      // don't cancel early on rapid updates — let tile settle naturally
+      void timer;
+    }
+
+    const findNearestEmpty = (arr: (Tile | null)[], preferred: number): number => {
+      if (preferred >= 0 && preferred < SLOT_COUNT && arr[preferred] === null) return preferred;
+      for (let dist = 1; dist < SLOT_COUNT; dist++) {
+        const right = preferred + dist;
+        if (right < SLOT_COUNT && arr[right] === null) return right;
+        const left = preferred - dist;
+        if (left >= 0 && arr[left] === null) return left;
+      }
+      return arr.findIndex((s) => s === null);
+    };
+
     setSlots((prev) => {
       const handMap = new Map(hand.map((t) => [t.id, t]));
       const next: (Tile | null)[] = prev.map((t) => (t && handMap.has(t.id) ? handMap.get(t.id)! : null));
@@ -224,10 +270,16 @@ export function Rack({
       for (const t of hand) {
         if (!placedIds.has(t.id)) {
           let emptyIdx = -1;
-          for (let i = SLOT_COUNT - 1; i >= 0; i--) {
-            if (next[i] === null) {
-              emptyIdx = i;
-              break;
+          const pref = preferredDropSlotRef?.current ?? null;
+          if (pref !== null) {
+            emptyIdx = findNearestEmpty(next, pref);
+            if (preferredDropSlotRef) preferredDropSlotRef.current = null;
+          } else {
+            for (let i = SLOT_COUNT - 1; i >= 0; i--) {
+              if (next[i] === null) {
+                emptyIdx = i;
+                break;
+              }
             }
           }
           if (emptyIdx === -1) emptyIdx = next.findIndex((s) => s === null);
@@ -236,7 +288,7 @@ export function Rack({
       }
       return next;
     });
-  }, [hand]);
+  }, [hand, preferredDropSlotRef]);
 
   useEffect(() => {
     if (selectedTileId && !hand.some((t) => t.id === selectedTileId)) {
@@ -692,7 +744,14 @@ export function Rack({
       )}
 
       {/* Wooden Rack — 100% fluid 2×14 grid, ZERO horizontal scroll on mobile! */}
-      <div className="wood-rack rounded-xl sm:rounded-2xl p-1 sm:p-2.5">
+      <div
+        data-rack-container="true"
+        className={`wood-rack rounded-xl sm:rounded-2xl p-1 sm:p-2.5 transition-shadow duration-150 ${
+          drawDragOverRack
+            ? 'ring-2 ring-emerald-400 shadow-[0_0_28px_rgba(52,211,153,0.45)]'
+            : ''
+        }`}
+      >
         <div className="space-y-1 sm:space-y-1.5">
           {[0, 1].map((row) => (
             <div
@@ -706,7 +765,9 @@ export function Rack({
                 const isReq = Boolean(tile && tile.id === tookDiscardTileId);
                 const isDraggingThis = draggingIndexSet.has(idx);
                 const isDragOver = overIndexSet.has(idx) && !draggingIndexSet.has(idx);
+                const isDrawTargetSlot = drawDragOverRack && drawDragOverSlot === idx;
                 const isGroupHandle = Boolean(tile && groupHandleIndices.has(idx));
+                const isNewlyAdded = Boolean(tile && newlyAddedIds.has(tile.id));
 
                 return (
                   <div
@@ -715,14 +776,18 @@ export function Rack({
                     onPointerDown={(e) => handleSlotPointerDown(idx, e)}
                     style={{ touchAction: 'none' }}
                     className={`relative aspect-[2/3] min-h-[38px] sm:min-h-[54px] flex items-center justify-center rounded-[4px] sm:rounded-md transition ${
-                      isDragOver ? 'bg-amber-400/35 ring-1 ring-amber-300' : ''
+                      isDrawTargetSlot
+                        ? 'bg-emerald-400/40 ring-2 ring-emerald-300'
+                        : isDragOver
+                          ? 'bg-amber-400/35 ring-1 ring-amber-300'
+                          : ''
                     } ${!tile && selectedTileId ? 'cursor-pointer hover:bg-white/10' : ''}`}
                   >
                     {tile ? (
                       <div
                         className={`relative w-full h-full flex items-center justify-center ${
                           isDraggingThis ? 'opacity-25 scale-90' : ''
-                        }`}
+                        } ${isNewlyAdded ? 'tile-land-in' : ''}`}
                       >
                         <TileView
                           tile={tile}
